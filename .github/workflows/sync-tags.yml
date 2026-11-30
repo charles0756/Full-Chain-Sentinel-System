@@ -1,4 +1,5 @@
 name: Sync upstream tags
+# Creates lightweight tags through the REST API so no `push` event is emitted.
 on:
   schedule:
     - cron: '0 3 * * *'
