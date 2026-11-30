@@ -1,0 +1,23 @@
+name: Sync upstream tags
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-tags.yml
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          git remote add upstream https://github.com/zgsfsec/Full-Chain-Sentinel-System.git
+          git fetch upstream --tags --prune-tags
+          git push origin --tags
