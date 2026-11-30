@@ -1,5 +1,4 @@
 name: Sync upstream tags
-# Creates lightweight tags through the REST API so no `push` event is emitted.
 on:
   schedule:
     - cron: '0 3 * * *'
@@ -35,15 +34,16 @@ jobs:
               continue
             fi
             sha=$(git rev-parse "$tag^{commit}")
-            if gh api "repos/$repo/git/refs" -f "ref=refs/tags/$tag" -f "sha=$sha" >/dev/null 2>&1; then
+            if out=$(gh api "repos/$repo/git/refs" -f "ref=refs/tags/$tag" -f "sha=$sha" 2>&1); then
               echo "created: $tag"
               continue
             fi
+            echo "::warning::attempt1 $tag: $out"
             git push origin "$sha:refs/heads/_tag-sync-staging" --force >/dev/null 2>&1 || true
-            if gh api "repos/$repo/git/refs" -f "ref=refs/tags/$tag" -f "sha=$sha" >/dev/null 2>&1; then
-              echo "created (after staging objects): $tag"
+            if out2=$(gh api "repos/$repo/git/refs" -f "ref=refs/tags/$tag" -f "sha=$sha" 2>&1); then
+              echo "created (after staging): $tag"
             else
-              echo "::error::failed to create $tag"
+              echo "::error::final $tag: $out2"
               exit 1
             fi
           done
