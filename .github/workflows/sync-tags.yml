@@ -36,12 +36,14 @@ jobs:
             sha=$(git rev-parse "$tag^{commit}")
             if gh api "repos/$repo/git/refs" -f "ref=refs/tags/$tag" -f "sha=$sha" >/dev/null 2>&1; then
               echo "created: $tag"
-            else
-              # The commit may not be in this repo's object store yet. Push it under a
-              # branch ref (branch pushes don't match release.yml's tags filter).
-              git push origin "$sha:refs/heads/_tag-sync-staging" --force >/dev/null 2>&1 || true
-              gh api "repos/$repo/git/refs" -f "ref=refs/tags/$tag" -f "sha=$sha" >/dev/null                 || { echo "::error::failed to create $tag"; exit 1; }
+              continue
+            fi
+            git push origin "$sha:refs/heads/_tag-sync-staging" --force >/dev/null 2>&1 || true
+            if gh api "repos/$repo/git/refs" -f "ref=refs/tags/$tag" -f "sha=$sha" >/dev/null 2>&1; then
               echo "created (after staging objects): $tag"
+            else
+              echo "::error::failed to create $tag"
+              exit 1
             fi
           done
           if git ls-remote --exit-code --heads origin _tag-sync-staging >/dev/null 2>&1; then
