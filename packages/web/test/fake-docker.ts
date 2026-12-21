@@ -20,8 +20,10 @@ import { join } from "node:path";
 const SCRIPT = `#!/bin/sh
 # Test stand-in for docker. Only the subcommands the console issues are handled.
 # With SENTINEL_FAKE_DOCKER_LOG set, every invocation is appended, so a test can assert
-# what the console asked for (e.g. the flags a container was created with).
-[ -n "\${SENTINEL_FAKE_DOCKER_LOG:-}" ] && printf '%s\\n' "$*" >> "$SENTINEL_FAKE_DOCKER_LOG"
+# what the console asked for (e.g. the flags a container was created with). A container
+# script may span several lines; they are folded into one so that a line in the log is
+# always one docker call, and a line inside a script can never look like \`docker rm\`.
+[ -n "\${SENTINEL_FAKE_DOCKER_LOG:-}" ] && printf '%s\\n' "$(printf '%s' "$*" | tr '\\n' ' ')" >> "$SENTINEL_FAKE_DOCKER_LOG"
 state_dir="\${SENTINEL_FAKE_DOCKER_STATE:-}"
 # What run/start recorded beyond the state itself: the network a container was
 # created on and when it last started. Kept in a dot directory so \`ps\` (which
@@ -66,27 +68,62 @@ case "$cmd" in
 		name=""
 		network=""
 		prev=""
-		gateway_dir=""
-		resolver=""
-		for arg in "$@"; do
-			[ "$prev" = "--name" ] && name="$arg"
-			[ "$prev" = "--network" ] && network="$arg"
-			case "$arg" in *:/etc/sentinel-gateway:ro) gateway_dir="\${arg%:/etc/sentinel-gateway:ro}" ;; esac
-			case "$arg" in *:/etc/resolv.conf) resolver="\${arg%:/etc/resolv.conf}" ;; esac
-			prev="$arg"
-		done
-		if [ -n "$name" ]; then
-			mark running "$name"
-			if [ -n "$gateway_dir" ]; then
-				printf '%s' "$gateway_dir" > "$meta/$name.gateway"
-				printf '%s' "$resolver" > "$meta/$name.resolver"
-				rm -f "$meta/$name.hash"
-			fi
-			if [ -n "$network" ]; then
+			gateway_dir=""
+			resolver=""
+			watch_owner=""
+			watch_hash=""
+			work_root=""
+			mount_pairs=""
+			for arg in "$@"; do
+				[ "$prev" = "--name" ] && name="$arg"
+				[ "$prev" = "--network" ] && network="$arg"
+				if [ "$prev" = "--label" ]; then
+					case "$arg" in
+						sentinel.watch.owner=*) watch_owner="\${arg#sentinel.watch.owner=}" ;;
+						sentinel.watch.hash=*) watch_hash="\${arg#sentinel.watch.hash=}" ;;
+					esac
+				fi
+				if [ "$prev" = "-v" ]; then
+					case "$arg" in
+						*:/work) work_root="\${arg%:/work}" ;;
+						*:/work/*)
+							mount_src="\${arg%%:/work/*}"
+							mount_dest="\${arg#*:/work/}"
+							mount_pairs="\${mount_pairs}\${mount_dest}|\${mount_src}
+"
+							;;
+					esac
+				fi
+				case "$arg" in *:/etc/sentinel-gateway:ro) gateway_dir="\${arg%:/etc/sentinel-gateway:ro}" ;; esac
+				case "$arg" in *:/etc/resolv.conf) resolver="\${arg%:/etc/resolv.conf}" ;; esac
+				prev="$arg"
+			done
+			if [ -n "$name" ]; then
+				mark running "$name"
 				mkdir -p "$meta"
-				printf '%s' "$network" > "$meta/$name.network"
+				rm -f "$meta/$name.mounts"
+				if [ -n "$mount_pairs" ]; then printf '%s' "$mount_pairs" > "$meta/$name.mounts"; fi
+				if [ -n "$work_root" ]; then
+					printf '%s' "$work_root" > "$meta/$name.workroot"
+				fi
+				if [ -n "$gateway_dir" ]; then
+					printf '%s' "$gateway_dir" > "$meta/$name.gateway"
+					printf '%s' "$resolver" > "$meta/$name.resolver"
+					rm -f "$meta/$name.hash"
+				fi
+				if [ -n "$network" ]; then
+					mkdir -p "$meta"
+					printf '%s' "$network" > "$meta/$name.network"
+				fi
+				if [ -n "$watch_owner" ]; then
+					mkdir -p "$meta"
+					printf '%s' "$watch_owner" > "$meta/$name.watch-owner"
+				fi
+				if [ -n "$watch_hash" ]; then
+					mkdir -p "$meta"
+					printf '%s' "$watch_hash" > "$meta/$name.watch-hash"
+				fi
 			fi
-		fi
 		exit 0
 		;;
 	start) mark running "$(last_arg "$@")"; exit 0 ;;
@@ -98,15 +135,30 @@ case "$cmd" in
 		[ -n "$state_dir" ] && [ -f "$state_dir/$target" ] && state=$(cat "$state_dir/$target")
 		# The MITM proxy and the gateway are containers the console inspects before
 		# it ever starts them: for those, never seen means not there, as Docker says.
-		case "$target:$state" in
-			*-sb-*: ) echo "no such gateway" >&2; exit 1 ;;
-			*-mitm-*: ) echo "Error: No such object: $target" >&2; exit 1 ;;
-			*-traffic-*: ) echo "Error: No such object: $target" >&2; exit 1 ;;
-		esac
-		format=""
-		for arg in "$@"; do
-			case "$arg" in *"{{"*) format="$arg" ;; esac
-		done
+			case "$target:$state" in
+				*-sb-*: ) echo "no such gateway" >&2; exit 1 ;;
+				*-mitm-*: ) echo "Error: No such object: $target" >&2; exit 1 ;;
+				*-traffic-*: ) echo "Error: No such object: $target" >&2; exit 1 ;;
+				*-watch-*: ) echo "Error: No such object: $target" >&2; exit 1 ;;
+			esac
+			format=""
+			for arg in "$@"; do
+				case "$arg" in *"{{"*) format="$arg" ;; esac
+			done
+			case "$format" in
+				*"sentinel.watch.hash"*"sentinel.watch.owner"*)
+					case "$state" in ""|removed) echo "Error: No such container: $target" >&2; exit 1 ;; esac
+					w_run="false"; [ "$state" = "running" ] && w_run="true"
+					w_hash=""; [ -f "$meta/$target.watch-hash" ] && w_hash=$(cat "$meta/$target.watch-hash")
+					w_owner=""; [ -f "$meta/$target.watch-owner" ] && w_owner=$(cat "$meta/$target.watch-owner")
+					printf '%s %s %s\\n' "$w_run" "$w_hash" "$w_owner"
+					exit 0 ;;
+				*"sentinel.watch.owner"*)
+					case "$state" in ""|removed) echo "Error: No such container: $target" >&2; exit 1 ;; esac
+					[ -f "$meta/$target.watch-owner" ] && cat "$meta/$target.watch-owner"
+					printf '\\n'
+					exit 0 ;;
+			esac
 		# The fields the console asks about that Docker answers from its own record
 		# rather than from the container's run state. Like Docker, they are only
 		# answered for a container that exists.
@@ -215,12 +267,22 @@ case "$cmd" in
 			export "$2"
 			shift 2
 		done
+		container_name="$1"
 		shift
 		# Remaining arguments: sh -c <script> zg <args...>
 		shift 2
 		script="$1"; shift
 		[ "$1" = "zg" ] && shift
 		root="\${SENTINEL_FAKE_WORKDIR:-/work}"
+		if [ -n "$container_name" ] && [ -f "$meta/$container_name.workroot" ]; then
+			root=$(cat "$meta/$container_name.workroot")
+		fi
+		if [ -n "$container_name" ] && [ -f "$meta/$container_name.mounts" ]; then
+			while IFS='|' read -r mount_dest mount_src; do
+				[ -n "$mount_dest" ] || continue
+				script=$(printf '%s' "$script" | sed "s#/work/\${mount_dest}#\${mount_src}#g")
+			done < "$meta/$container_name.mounts"
+		fi
 		script=$(printf '%s' "$script" | sed "s#/work#\${root}#g")
 		# Tooling the console keeps outside the work directory (the replayd binary
 		# lives in /opt/sentinel) is redirected too, so scripts that inspect or write
@@ -236,6 +298,12 @@ case "$cmd" in
 		i=0
 		while [ "$i" -lt "$count" ]; do
 			arg="$1"; shift
+			if [ -n "$container_name" ] && [ -f "$meta/$container_name.mounts" ]; then
+				while IFS='|' read -r mount_dest mount_src; do
+					[ -n "$mount_dest" ] || continue
+					arg=$(printf '%s' "$arg" | sed "s#/work/\${mount_dest}#\${mount_src}#g")
+				done < "$meta/$container_name.mounts"
+			fi
 			arg=$(printf '%s' "$arg" | sed "s#/work#\${root}#g")
 			set -- "$@" "$arg"
 			i=$((i + 1))

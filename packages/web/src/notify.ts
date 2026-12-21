@@ -14,6 +14,8 @@
  */
 
 import { createHmac } from "node:crypto";
+import type { RuleId, Severity } from "./container-security-reconcile.ts";
+import type { ContainerSecurityAlert } from "./container-security-types.ts";
 import { t } from "./i18n.ts";
 import type {
 	SentinelCodeCommit,
@@ -21,10 +23,12 @@ import type {
 	SentinelNotifyChannelConfig,
 	SentinelNotifyConfig,
 	SentinelNotifyDelivery,
+	SentinelNotifyGroup,
 	SentinelNotifyKind,
 	SentinelNotifyStatus,
 	SentinelTestResult,
 	SentinelVulnerability,
+	SentinelVulnSeverity,
 } from "./protocol.ts";
 import { SESSION_STATUS_LABELS, type SentinelSessionStatus } from "./session-status.ts";
 import { SENTINEL_VULN_SEVERITY_LABELS, SENTINEL_VULN_STATUS_LABELS } from "./vulnerabilities.ts";
@@ -468,17 +472,43 @@ export async function testWecom(config: SentinelNotifyChannelConfig): Promise<Se
 		: { ok: false, message: t("发送失败"), detail: status.error };
 }
 
-/** Match automatic events by group; an omitted kind is a manual broadcast. */
-export function enabledNotifyTargets(config: SentinelNotifyConfig, kind?: SentinelNotifyKind) {
+/**
+ * Whether a group takes this automatic event. A reviewed finding also has to be
+ * of a level the group picked, so the same finding can reach one group and not
+ * another; the selection plays no part in the other kinds.
+ */
+function groupTakes(
+	group: SentinelNotifyGroup,
+	kind: SentinelNotifyKind,
+	severity: SentinelVulnSeverity | undefined,
+): boolean {
+	if (!group.kinds[kind]) return false;
+	return kind !== "vulns" || severity === undefined || group.vulnSeverities.includes(severity);
+}
+
+/**
+ * Match automatic events by group; an omitted kind is a manual broadcast. A
+ * `vulns` event passes the finding's final severity for the group's selection
+ * to match.
+ */
+export function enabledNotifyTargets(
+	config: SentinelNotifyConfig,
+	kind?: SentinelNotifyKind,
+	severity?: SentinelVulnSeverity,
+) {
 	return config.groups
-		.filter((group) => group.enabled && (!kind || group.kinds[kind]))
+		.filter((group) => group.enabled && (!kind || groupTakes(group, kind, severity)))
 		.flatMap((group) =>
 			group.targets.filter((target) => target.enabled && target.webhook.trim()).map((target) => ({ group, target })),
 		);
 }
 
-export function hasEnabledNotifyChannel(config: SentinelNotifyConfig, kind?: SentinelNotifyKind): boolean {
-	return enabledNotifyTargets(config, kind).length > 0;
+export function hasEnabledNotifyChannel(
+	config: SentinelNotifyConfig,
+	kind?: SentinelNotifyKind,
+	severity?: SentinelVulnSeverity,
+): boolean {
+	return enabledNotifyTargets(config, kind, severity).length > 0;
 }
 
 /** Each robot has its own outcome, including repeated platforms in the same group. */
@@ -487,8 +517,9 @@ export async function sendNotifications(
 	title: string,
 	markdown: string,
 	kind?: SentinelNotifyKind,
+	severity?: SentinelVulnSeverity,
 ): Promise<SentinelNotifyStatus> {
-	const targets = enabledNotifyTargets(config, kind);
+	const targets = enabledNotifyTargets(config, kind, severity);
 	if (targets.length === 0) return { at: Date.now(), ok: false, error: t("没有匹配的已启用通知组或机器人") };
 	const deliveries: SentinelNotifyDelivery[] = new Array(targets.length);
 	let next = 0;
@@ -732,5 +763,94 @@ export function buildVulnNotification(
 		// survives better as a paragraph.
 		lines.push("", "**原始数据包**", "", clipText(packet, limit));
 	}
+	return { title, markdown: lines.join("\n") };
+}
+
+const CONTAINER_SECURITY_RULE_LABELS: Record<RuleId, string> = {
+	payload_unexplained: "对不上账且带载荷特征",
+	strict_tool_child: "工具拉起了命令外的子进程",
+	disguise: "进程伪装",
+	unknown_origin: "来源不明的进程",
+	survived_command: "命令已结束、进程仍在联网",
+	untrusted_code: "执行了来源不明的代码",
+	gray_child: "灰色子进程",
+	persistence_change: "持久化文件变化",
+	core_binary_replaced: "核心程序被替换",
+	work_file_change: "关键文件被改动",
+	out_of_scope: "连到目标范围外的地址",
+	ai_verdict: "AI 判定：疑似反制植入",
+};
+
+const CONTAINER_SECURITY_AI_LABELS: Record<NonNullable<ContainerSecurityAlert["ai"]>["kind"], string> = {
+	benign: "正常",
+	suspicious: "可疑",
+	hackback: "疑似反制植入",
+};
+
+/** Why the AI did not end the process, in the words of the page. */
+const CONTAINER_SECURITY_HELD_LABELS: Record<NonNullable<NonNullable<ContainerSecurityAlert["ai"]>["held"]>, string> = {
+	disabled: "项目关闭了自动结束",
+	below_threshold: "置信度未到自动结束阈值",
+	console_named: "该进程由控制台命令直接启动",
+	console_owned: "属于控制台自己的进程",
+	allowlisted: "在白名单里",
+	terminal: "由人在网页终端里启动",
+	manual: "来自手动分析，不自动处置",
+	not_running: "进程已经结束",
+	uncorroborated: "除模型判断外没有旁证",
+};
+
+const CONTAINER_SECURITY_SEVERITY_LABELS: Record<Severity, string> = {
+	high: "高危",
+	medium: "中危",
+	low: "低危",
+};
+
+/** Notification for one container security alert the engine marked for push. */
+export function buildContainerSecurityNotification(
+	alert: ContainerSecurityAlert,
+	projectName: string,
+	limit: number,
+): { title: string; markdown: string } {
+	const severity = CONTAINER_SECURITY_SEVERITY_LABELS[alert.severity];
+	const title = `全链哨兵 容器安全${severity}告警`;
+	const reasons = alert.reasons
+		.map((reason) => (reason.detail ? `${reason.code} (${reason.detail})` : reason.code))
+		.join("；");
+	const lines = [
+		`### ${title}`,
+		"",
+		`- **项目**：${projectName || alert.projectId}`,
+		`- **等级**：${severity}（${alert.severity}）`,
+		`- **规则**：${CONTAINER_SECURITY_RULE_LABELS[alert.rule]}（${alert.rule}）`,
+		`- **对象**：${clipText(alert.subjectText || alert.subject, limit)}`,
+	];
+	if (reasons) lines.push(`- **依据**：${clipText(reasons, limit)}`);
+	if (alert.connections.length > 0) {
+		lines.push(`- **网络连接**：${alert.connections.slice(0, 10).join(", ")}`);
+	}
+	if (alert.processes.length > 0) {
+		const summary = alert.processes
+			.slice(0, 5)
+			.map((proc) => `pid ${proc.pid}（${proc.argv.join(" ") || proc.comm || proc.key}）`)
+			.join("；");
+		lines.push(`- **涉及进程**：${clipText(summary, limit)}`);
+	}
+	if (alert.ai) {
+		const verdict = alert.ai;
+		const held = verdict.held ? CONTAINER_SECURITY_HELD_LABELS[verdict.held] : undefined;
+		lines.push(
+			`- **AI 判定**：${CONTAINER_SECURITY_AI_LABELS[verdict.kind]}（置信度 ${verdict.score.toFixed(2)}）${held ? `，未自动结束：${held}` : ""}`,
+		);
+		if (verdict.reason) lines.push(`- **判断依据**：${clipText(verdict.reason, limit)}`);
+		if (verdict.advice) lines.push(`- **处置建议**：${clipText(verdict.advice, limit)}`);
+		if (alert.aiAction) {
+			const action = alert.aiAction;
+			lines.push(
+				`- **自动处置**：${action.killed.length > 0 ? `已结束进程 pid ${action.killed.join(", ")}` : "没有结束任何进程"}${action.error ? `（${clipText(action.error, limit)}）` : ""}`,
+			);
+		}
+	}
+	lines.push(`- **时间**：${new Date(alert.at).toLocaleString("zh-CN", { hour12: false })}`);
 	return { title, markdown: lines.join("\n") };
 }

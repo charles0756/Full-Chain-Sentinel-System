@@ -1,12 +1,16 @@
 # 监督
 
-监督是会话级的开关：由独立的监督模型定期读取工具调用的摘要，给出阶段、意图、进度和下一步建议。观察模式只显示，介入模式把建议发给 Agent，不阻断任何工具调用。状态、片段、日志和建议都由运行时钩子实时广播。
+监督是会话级的开关，只作用于普通对话：由独立的监督模型定期读取工具调用的摘要，给出阶段、意图、进度和下一步建议。观察模式只显示，介入模式把建议发给 Agent，不阻断任何工具调用。状态、片段、日志和建议都由运行时钩子实时广播。
+
+工程模式不受监督：协调者会话和 Swarm 成员会话都不挂监督，也没有工程级的跨任务观察器；工程页展示的是黑板上的真实消息和成员的原始执行记录。审计里按 `engineId`、`taskId` 筛选只会命中旧版工程任务会话留下的历史记录。
+
+监督者还把打法卡带给主 Agent。一次工具调用的返回内容命中了 [playbooks.md](playbooks.md) 里某张启用中的卡的触发条件时，监督者立刻分析一次（触发原因 `knowledge-cue`），把这张卡、它的适用情况和命中片段列给监督模型，只判断一件事：它和主 Agent 正在做的事是否直接相关。直接相关指主 Agent 正在测试一个目标，命中的内容来自目标返回的页面、接口响应、报错或响应头；读本地文件（源码、依赖清单、配置、日志、文档，从目标下载的除外）命中的，或任务本身不是对目标的安全测试的，不算。相关才提醒：发一条带「知识库提示」标记的消息，内容是卡的摘要和读取它的工具调用，读不读由主 Agent 自己决定。每张卡每个对话最多提醒一次，重开对话也不重复；判为不相关的卡等到阶段变了再看一次。观察模式只记日志，不提醒。
 
 | 项目 | 说明 |
 | --- | --- |
 | 上行消息 | 11 种 |
 | 下行消息 | 9 种 |
-| 处理代码 | `packages/web/src/server.ts` 第 4593–4604、4605–4609、4610–4614、4615–4624、4625–4627、4628–4647、4648–4662、4663–4671、4672–4679、4680–4685、4686–4693 行 |
+| 处理代码 | `packages/web/src/server.ts` 第 5434–5445、5446–5450、5451–5455、5456–5465、5466–5468、5469–5488、5489–5505、5506–5514、5515–5522、5523–5528、5529–5536行 |
 
 字段形状以 `packages/web/src/protocol.ts` 为准（浏览器视角在 `packages/web/webui/src/types.ts`）。通用约定见 [README](README.md)。「字段」一行给出字段名、类型和类型定义里的注释。
 
@@ -21,7 +25,7 @@
 | 字段 | `mode`：SentinelSupervisorMode；`delivery`：SentinelSupervisorDelivery；`strategy`：SentinelSupervisorStrategy；`strategies`（可选）：SentinelSupervisorStrategyRef[]。Multiple selections; takes precedence over the legacy singular fields.；`customStrategyId`（可选）：string | null。Set when the operator picked a saved custom strategy.；`note`（可选）：string。Optional operator note, capped at 200 characters. |
 | 回复请求方 | 无 |
 | 广播 | `supervisor_state` |
-| 失败文案 | `会话尚未就绪，请重新选择项目`、`工程任务的会话不能单独开启监督`、`监督功能已在 设置 → 模型 中关闭`、`自定义监督策略不存在或已被删除`、`请至少选择一个监督策略`、`本次会话的监督已停止；请在新对话重新开启`、`监督只能在开始对话前开启` |
+| 失败文案 | `会话尚未就绪，请重新选择项目`、`工程成员的会话不能单独开启监督`、`监督功能已在 设置 → 模型 中关闭`、`自定义监督策略不存在或已被删除`、`请至少选择一个监督策略`、`本次会话的监督已停止；请在新对话重新开启`、`监督只能在开始对话前开启` |
 
 这条消息没有成功时的直接回复。同时向所有控制台广播 `supervisor_state`。
 
@@ -43,7 +47,7 @@
 
 ### `supervisor_stop`
 
-停止当前会话的监督。停止之后不能恢复。
+停止当前会话的监督。停止之后不能恢复。等待确认的建议和排队中的知识库提示一并作废。
 
 | 项目 | 内容 |
 | --- | --- |
@@ -62,7 +66,7 @@
 
 ### `supervisor_set_mode`
 
-设置监督的介入模式：只观察，或者提建议。
+设置监督的介入模式：只观察，或者提建议。切到介入模式时，观察期间被判为相关的打法卡会立刻重新判断一次；切到观察模式时，等待确认的建议和排队中的知识库提示一并作废。
 
 | 项目 | 内容 |
 | --- | --- |
@@ -153,18 +157,20 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 字段 | `page`（可选）：number；`pageSize`（可选）：number；`projectId`（可选）：string；`search`（可选）：string；`mode`（可选）：SentinelSupervisorMode；`progress`（可选）：SentinelSupervisorProgress；`strategy`（可选）：SentinelSupervisorStrategy；`customStrategyId`（可选）：string |
+| 字段 | `page`（可选）：number；`pageSize`（可选）：number；`projectId`（可选）：string；`engineId`（可选）：string。Keep only the worker sessions of this engineering run.；`taskId`（可选）：string；`search`（可选）：string；`mode`（可选）：SentinelSupervisorMode；`progress`（可选）：SentinelSupervisorProgress；`strategy`（可选）：SentinelSupervisorStrategy；`customStrategyId`（可选）：string |
 | 回复请求方 | `supervisor_audit` |
 | 广播 | 无 |
 | 失败文案 | 无 |
 
-处理的结果通过 `supervisor_audit` 回给发出消息的连接。
+处理的结果通过 `supervisor_audit` 回给发出消息的连接。`engineId` 和 `taskId` 只对旧版工程任务会话的历史记录有效，现在的会话都不带这两个字段。
 
 ```json
 {
 	"type": "supervisor_audit",
 	"page": 1,
 	"pageSize": 50,
+	"engineId": "engine-1",
+	"taskId": "task-1",
 	"search": "text",
 	"mode": "observe",
 	"progress": "advancing",
@@ -300,6 +306,8 @@
 		"sessionName": "示例文本",
 		"projectId": "project-1",
 		"projectName": "示例文本",
+		"engineId": "engine-1",
+		"taskId": "task-1",
 		"mode": "observe",
 		"delivery": "confirm",
 		"strategy": "steady",
@@ -413,6 +421,10 @@
 
 一个监督片段和它包含的工具调用。
 
+`trigger` 是这次分析的原因：`batch`（攒够一批调用）、`duplicate`（重复调用）、`no-progress`（连续没有新证据）、`error-streak`（连续出错）、`long-call`（单次调用超时）、`manual`（操作员点了立即分析）、`settled`（一轮调用结束）、`knowledge-cue`（工具调用命中了打法卡）。
+
+有打法卡交给监督模型判断时，片段带 `knowledgeCandidates`（候选卡的 `id`）和 `knowledge`（其中被判为相关的卡 `id`，空数组表示都不相关）。监督模型只能从候选里选，它点了候选之外的卡不算。模型把 id 和名称连着写（`shiro「Shiro rememberMe 反序列化」`）也按这张卡算，发出来的仍是 id：真实模型会照抄它看到的那一行。没有候选时这两个字段不发。
+
 | 项目 | 内容 |
 | --- | --- |
 | 字段 | `episode`：SentinelSupervisorEpisode；`calls`：SentinelSupervisorCall[] |
@@ -426,7 +438,7 @@
 		"sessionId": "session-1",
 		"seq": 2,
 		"at": 1763973000000,
-		"trigger": "settled",
+		"trigger": "knowledge-cue",
 		"phase": "text",
 		"intent": "text",
 		"actions": [
@@ -476,7 +488,13 @@
 			"total": 2
 		},
 		"error": "示例错误信息",
-		"durationMs": 1250
+		"durationMs": 1250,
+		"knowledgeCandidates": [
+			"fastjson"
+		],
+		"knowledge": [
+			"fastjson"
+		]
 	},
 	"calls": [
 		{
@@ -508,7 +526,7 @@
 
 ### `supervisor_log`
 
-监督的一条日志。
+监督的一条日志。`kind` 是日志的种类，和打法卡有关的是 `knowledge-cue`（一次工具调用命中了某张卡）、`knowledge-reject`（监督模型判它和当前测试关系不大）、`knowledge-observe`（观察模式下命中，不提醒）；知识库提示的发送和等待确认沿用 `advice-sent`、`advice-pending`。
 
 | 项目 | 内容 |
 | --- | --- |
@@ -531,6 +549,8 @@
 
 一条监督建议和它的处理状态。
 
+知识库提示也走这条消息，区别是它带 `playbooks`：它所指的每张打法卡的 `id` 和 `name`。普通建议没有这个字段。提示不受建议的五分钟冷却限制。「确认后发送」时，如果已经有一条建议在等确认，提示排在它后面，等那条被发送或忽略之后才出现在待确认的位置上。
+
 | 项目 | 内容 |
 | --- | --- |
 | 字段 | `advice`：SentinelSupervisorAdvice |
@@ -547,7 +567,13 @@
 		"delivery": "confirm",
 		"status": "pending",
 		"text": "示例文本",
-		"sentAt": 1763973000000
+		"sentAt": 1763973000000,
+		"playbooks": [
+			{
+				"id": "fastjson",
+				"name": "Fastjson 反序列化"
+			}
+		]
 	}
 }
 ```
@@ -591,6 +617,8 @@
 				"sessionName": "示例文本",
 				"projectId": "project-1",
 				"projectName": "示例文本",
+				"engineId": "engine-1",
+				"taskId": "task-1",
 				"mode": "observe",
 				"delivery": "confirm",
 				"strategy": "steady",
@@ -651,6 +679,8 @@
 			"sessionName": "示例文本",
 			"projectId": "project-1",
 			"projectName": "示例文本",
+			"engineId": "engine-1",
+			"taskId": "task-1",
 			"mode": "observe",
 			"delivery": "confirm",
 			"strategy": "steady",
@@ -830,3 +860,4 @@
 	"raw": "text"
 }
 ```
+

@@ -49,10 +49,6 @@ export const client = {
 				asset_library_read: true,
 				mitm_read: true,
 			},
-			commander: {
-				bash: true,
-				read: true,
-			},
 			subagentMaxTurns: 100,
 			plugins: {
 				main: {
@@ -82,7 +78,9 @@ export const client = {
 						goals: true,
 						engines: true,
 						pocs: true,
+						containerSecurity: true,
 					},
+					vulnSeverities: ["critical", "high"],
 					targets: [
 						{
 							id: "id-1",
@@ -151,6 +149,13 @@ export const client = {
 		input: {
 			name: "示例文本",
 			text: "示例文本",
+			nameHint: "示例文本",
+			targetsHint: "示例文本",
+			defaultCapabilities: {
+				droid: false,
+				ios: false,
+				credentials: true,
+			},
 		},
 	},
 	delete_doctrine: {
@@ -203,10 +208,6 @@ export const server = {
 				asset_library_write: true,
 				asset_library_read: true,
 				mitm_read: true,
-			},
-			commander: {
-				bash: true,
-				read: true,
 			},
 			subagentMaxTurns: 100,
 			plugins: {
@@ -283,10 +284,6 @@ export const server = {
 					asset_library_read: true,
 					mitm_read: true,
 				},
-				commander: {
-					bash: true,
-					read: true,
-				},
 			},
 		],
 		tools: [
@@ -312,7 +309,9 @@ export const server = {
 						goals: true,
 						engines: true,
 						pocs: true,
+						containerSecurity: true,
 					},
+					vulnSeverities: ["critical", "high"],
 					targets: [
 						{
 							id: "id-1",
@@ -433,6 +432,13 @@ export const server = {
 				name: "示例文本",
 				text: "示例文本",
 				builtin: true,
+				nameHint: "示例文本",
+				targetsHint: "示例文本",
+				defaultCapabilities: {
+					droid: false,
+					ios: false,
+					credentials: true,
+				},
 			},
 		],
 	},
@@ -443,6 +449,13 @@ export const server = {
 			name: "示例文本",
 			text: "示例文本",
 			builtin: true,
+			nameHint: "示例文本",
+			targetsHint: "示例文本",
+			defaultCapabilities: {
+				droid: false,
+				ios: false,
+				credentials: true,
+			},
 		},
 		error: "示例错误信息",
 	},

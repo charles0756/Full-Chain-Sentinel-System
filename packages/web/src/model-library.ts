@@ -54,8 +54,11 @@ export const SENTINEL_MODEL_ROLE_NAMES: SentinelModelRoleName[] = [
 	"reviewer",
 	"supervisor",
 	"commander",
+	"executor",
+	"verifier",
 	"monitor",
 	"workprocess",
+	"guard",
 ];
 export const SENTINEL_MODEL_ROLE_LABELS: Record<SentinelModelRoleName, string> = {
 	get main() {
@@ -71,13 +74,22 @@ export const SENTINEL_MODEL_ROLE_LABELS: Record<SentinelModelRoleName, string> =
 		return t("监督模型");
 	},
 	get commander() {
-		return t("指挥端点");
+		return t("协调者");
+	},
+	get executor() {
+		return t("执行者");
+	},
+	get verifier() {
+		return t("验证者");
 	},
 	get monitor() {
 		return t("监测模型");
 	},
 	get workprocess() {
 		return "工作链路模型";
+	},
+	get guard() {
+		return t("容器守护模型");
 	},
 };
 
@@ -99,8 +111,11 @@ export interface SentinelModelLibrary {
 		reviewer: SentinelRoleRef;
 		supervisor: SentinelRoleRef;
 		commander: SentinelRoleRef;
+		executor: SentinelRoleRef;
+		verifier: SentinelRoleRef;
 		monitor: SentinelRoleRef;
 		workprocess: SentinelRoleRef;
+		guard: SentinelRoleRef;
 	};
 	/** When off, submissions are not queued for the reviewer at all. */
 	reviewerAuto: boolean;
@@ -203,8 +218,11 @@ export function normalizeModelLibrary(value: unknown): SentinelModelLibrary {
 			reviewer: roleRef(rawRoles.reviewer, { kind: "follow-main" }),
 			supervisor: roleRef(rawRoles.supervisor, { kind: "follow-main" }),
 			commander,
+			executor: roleRef(rawRoles.executor, { kind: "follow-main" }),
+			verifier: roleRef(rawRoles.verifier, { kind: "follow-main" }),
 			monitor: roleRef(rawRoles.monitor, { kind: "follow-main" }),
 			workprocess: roleRef(rawRoles.workprocess, { kind: "follow-main" }),
+			guard: roleRef(rawRoles.guard, { kind: "follow-main" }),
 		},
 		reviewerAuto: typeof source.reviewerAuto === "boolean" ? source.reviewerAuto : true,
 	};
@@ -277,8 +295,11 @@ export function migrateModelLibrary(agentDir: string): SentinelModelLibrary {
 			commander: has(SENTINEL_COMMANDER_PROVIDER_ID)
 				? { kind: "model", id: SENTINEL_COMMANDER_PROVIDER_ID }
 				: { kind: "follow-main" },
+			executor: { kind: "follow-main" },
+			verifier: { kind: "follow-main" },
 			monitor: { kind: "follow-main" },
 			workprocess: { kind: "follow-main" },
+			guard: { kind: "follow-main" },
 		},
 		reviewerAuto: true,
 	});
@@ -349,6 +370,9 @@ export function libraryView(agentDir: string): SentinelModelLibraryView {
 			reasoning: capabilities?.reasoning === true,
 			...(capabilities?.thinkingLevelMap ? { thinkingLevelMap: capabilities.thinkingLevelMap } : {}),
 			...(capabilities?.compat ? { compat: capabilities.compat } : {}),
+			...(capabilities?.requestOverridesByThinkingLevel
+				? { requestOverridesByThinkingLevel: capabilities.requestOverridesByThinkingLevel }
+				: {}),
 			...(capabilities?.headers ? { customHeaders: Object.keys(capabilities.headers) } : {}),
 			...(config
 				? readProviderThinkingSettings(agentDir, entry.id)
@@ -366,8 +390,11 @@ export function libraryView(agentDir: string): SentinelModelLibraryView {
 			reviewer: library.roles.reviewer.kind === "model" ? library.roles.reviewer.id : FOLLOW_MAIN,
 			supervisor: library.roles.supervisor.kind === "model" ? library.roles.supervisor.id : FOLLOW_MAIN,
 			commander: library.roles.commander.kind === "model" ? library.roles.commander.id : FOLLOW_MAIN,
+			executor: library.roles.executor.kind === "model" ? library.roles.executor.id : FOLLOW_MAIN,
+			verifier: library.roles.verifier.kind === "model" ? library.roles.verifier.id : FOLLOW_MAIN,
 			monitor: library.roles.monitor.kind === "model" ? library.roles.monitor.id : FOLLOW_MAIN,
 			workprocess: library.roles.workprocess.kind === "model" ? library.roles.workprocess.id : FOLLOW_MAIN,
+			guard: library.roles.guard.kind === "model" ? library.roles.guard.id : FOLLOW_MAIN,
 		},
 		reviewerAuto: library.reviewerAuto,
 		resolved: {
@@ -376,8 +403,11 @@ export function libraryView(agentDir: string): SentinelModelLibraryView {
 			reviewer: toResolvedModelView(resolveLibraryRole(agentDir, "reviewer")),
 			supervisor: toResolvedModelView(resolveLibraryRole(agentDir, "supervisor")),
 			commander: toResolvedModelView(resolveLibraryRole(agentDir, "commander")),
+			executor: toResolvedModelView(resolveLibraryRole(agentDir, "executor")),
+			verifier: toResolvedModelView(resolveLibraryRole(agentDir, "verifier")),
 			monitor: toResolvedModelView(resolveLibraryRole(agentDir, "monitor")),
 			workprocess: toResolvedModelView(resolveLibraryRole(agentDir, "workprocess")),
+			guard: toResolvedModelView(resolveLibraryRole(agentDir, "guard")),
 		},
 	};
 }
@@ -558,7 +588,7 @@ export function removeLibraryEntry(agentDir: string, id: string): void {
 	removeProviderModelConfig(agentDir, id);
 }
 
-/** Point a role at an entry, or at `main` for judge/reviewer. */
+/** Point a role at an entry, or at `main` for any role except 主模型 itself. */
 export function setLibraryRole(
 	agentDir: string,
 	role: SentinelModelRoleName,

@@ -161,6 +161,25 @@ const HTTP_ROOTS = [
 	["Http.CredentialRef", "CredentialRef"],
 	["Http.GateAuditFilter", "SentinelGateFilter"],
 	["Http.ConsentStatus", "ConsentStatus"],
+	["Http.ContainerSecurityStatus", "ContainerSecurityStatus"],
+	["Http.ContainerSecurityConfigInput", "ContainerSecurityConfigInput"],
+	["Http.ContainerSecurityProcessList", "ContainerSecurityProcessList"],
+	["Http.ContainerSecurityAlertList", "ContainerSecurityAlertList"],
+	["Http.ContainerSecurityInspectionList", "ContainerSecurityInspectionList"],
+	// The control and acknowledgement routes take the project in the body too.
+	["Http.ContainerSecurityAckInput", "{ projectId: string; alertId?: string; all?: boolean }"],
+	["Http.ContainerSecurityScanInput", "{ projectId: string; slow?: boolean }"],
+	["Http.ContainerSecurityEvidenceInput", "{ projectId: string; processes: { hostPid: number; start: number }[] }"],
+	["Http.ContainerSecurityKillInput", '{ projectId: string; hostPid: number; start: number; signal?: "KILL" | "TERM" }'],
+	["Http.ContainerSecurityControlResult", "ContainerSecurityControlResult"],
+	["Http.ContainerSecurityJudgeInput", "ContainerSecurityJudgeInput"],
+	["Http.ContainerSecurityJudgeResult", "ContainerSecurityJudgeResult"],
+	["Http.ContainerSecurityProjectInput", "{ projectId: string }"],
+	// 设置 → 网络工具：四个测试各跑一次，hosts 记录按项目保存并写进容器。
+	["Http.NetworkToolRunInput", "NetworkToolRunInput"],
+	["Http.NetworkToolRunResult", "NetworkToolRunResult"],
+	["Http.ContainerHostsInput", "ContainerHostsInput"],
+	["Http.ContainerHostsView", "ContainerHostsView"],
 ];
 
 /** The import lines of the generated file, relative to where it is written. */
@@ -170,6 +189,10 @@ function importsFor(fromDir) {
 		["AssetImportPreview", src("asset-import-types.ts")],
 		["AssetLibraryStore", src("asset-library.ts")],
 		["ConsentStatus, ConsentText", src("consent.ts")],
+		[
+			"ContainerSecurityAlertList, ContainerSecurityConfigInput, ContainerSecurityControlResult, ContainerSecurityInspectionList, ContainerSecurityJudgeInput, ContainerSecurityJudgeResult, ContainerSecurityProcessList, ContainerSecurityStatus",
+			src("container-security-types.ts"),
+		],
 		["CredentialInput, CredentialView", src("credential-types.ts")],
 		["CredentialRef", src("credentials.ts")],
 		["CredentialStore", src("credential-store.ts")],
@@ -177,6 +200,10 @@ function importsFor(fromDir) {
 		["IntelligenceCleanup, IntelligencePolicy, IntelligencePush, IntelligenceTemplate", src("intelligence-types.ts")],
 		["IntelligenceStore", src("intelligence-store.ts")],
 		["MitmCenter", src("mitm.ts")],
+		[
+			"ContainerHostsInput, ContainerHostsView, NetworkToolRunInput, NetworkToolRunResult",
+			src("network-tools-types.ts"),
+		],
 		["TrafficConfig, TrafficStatus, TrafficNote", src("traffic-types.ts")],
 		["MitmConfigInput, MitmHostFilter", src("mitm-types.ts")],
 		["PocImportJobView", src("poc-import.ts")],

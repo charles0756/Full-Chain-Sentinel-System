@@ -9,6 +9,8 @@ import type {
 	SentinelNotifyKinds,
 	SentinelNotifyTarget,
 } from "./notify-types.ts";
+import type { SentinelVulnSeverity } from "./protocol.ts";
+import { SENTINEL_VULN_SEVERITIES } from "./vulnerabilities.ts";
 
 export const DEFAULT_SUMMARY_LIMIT = 2000;
 
@@ -31,11 +33,19 @@ function kinds(value: unknown): SentinelNotifyKinds {
 		goals: source.goals !== false,
 		engines: source.engines !== false,
 		pocs: source.pocs !== false,
+		containerSecurity: source.containerSecurity !== false,
 	};
 }
 
 function summaryLimit(value: unknown): number {
 	return typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : DEFAULT_SUMMARY_LIMIT;
+}
+
+/** A group that never saved a selection is told about every level; a saved empty list stays empty. */
+function vulnSeverities(value: unknown): SentinelVulnSeverity[] {
+	if (!Array.isArray(value)) return [...SENTINEL_VULN_SEVERITIES];
+	// Picking from the known levels drops anything else and keeps them highest first, whatever order they came in.
+	return SENTINEL_VULN_SEVERITIES.filter((severity) => value.includes(severity));
 }
 
 function target(value: unknown, index: number): SentinelNotifyTarget {
@@ -64,6 +74,7 @@ function normalize(value: unknown): SentinelNotifyConfig {
 			name: text(group.name),
 			enabled: group.enabled === true,
 			kinds: kinds(group.kinds),
+			vulnSeverities: vulnSeverities(group.vulnSeverities),
 			targets: Array.isArray(group.targets) ? group.targets.map(target) : [],
 		};
 	});
@@ -96,6 +107,7 @@ export function readNotifyConfig(agentDir: string): SentinelNotifyConfig {
 					name: t("默认通知组"),
 					enabled: targets.some((target) => target.enabled),
 					kinds: kinds(dingtalk.kinds),
+					vulnSeverities: vulnSeverities(dingtalk.vulnSeverities),
 					targets,
 				},
 			],

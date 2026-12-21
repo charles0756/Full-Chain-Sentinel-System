@@ -28,7 +28,9 @@ import type {
 	SentinelNotifyStatus,
 	SentinelNotifyTarget,
 	SentinelTestResult,
+	SentinelVulnSeverity,
 } from "../types.ts";
+import { SENTINEL_VULN_SEVERITIES, SENTINEL_VULN_SEVERITY_LABELS } from "../types.ts";
 import "./NotifyPanel.css";
 
 const { Text } = Typography;
@@ -39,15 +41,31 @@ const CHANNELS: Record<SentinelNotifyChannel, string> = {
 };
 const KINDS: readonly [SentinelNotifyKind, string, string][] = [
 	["runs", t("运行报告"), t("每次运行结束（含失败/中止）的汇总报告")],
-	["vulns", t("漏洞评审结果"), t("所有等级的漏洞在评审完成后推送；评审中、失败或跳过时不推送")],
+	["vulns", t("漏洞评审结果"), t("评审完成后按所选等级推送；评审中、失败或跳过时不推送")],
 	["codeIntel", t("开源情报"), t("监测提交被判定为安全更新时推送")],
 	["goals", t("持续目标结束"), t("目标完成、阻塞、暂停或轮数用完")],
 	["engines", t("工程完成"), t("工程总报告提交时")],
 	["pocs", t("POC 订阅失败"), t("订阅源同步失败时（成功不推送）")],
+	["containerSecurity", t("容器安全告警"), t("容器内出现高危异常进程、持久化修改或残留联网进程时推送")],
 ];
 
 function allKinds(value: boolean): SentinelNotifyKinds {
-	return { runs: value, vulns: value, codeIntel: value, goals: value, engines: value, pocs: value };
+	return {
+		runs: value,
+		vulns: value,
+		codeIntel: value,
+		goals: value,
+		engines: value,
+		pocs: value,
+		containerSecurity: value,
+	};
+}
+
+/** The list names which levels reach the group; "漏洞评审结果" alone would hide the setting. */
+function vulnKindName(severities: readonly SentinelVulnSeverity[]): string {
+	if (severities.length === SENTINEL_VULN_SEVERITIES.length) return t("漏洞评审结果（全部等级）");
+	const levels = severities.map((severity) => SENTINEL_VULN_SEVERITY_LABELS[severity]).join(" / ");
+	return t("漏洞评审结果（{levels}）", { levels: levels || t("未选等级") });
 }
 
 function newTarget(): SentinelNotifyTarget {
@@ -157,7 +175,33 @@ export function NotifyGroupEditor({
 							</span>
 						</Checkbox>
 					))}
-				</Checkbox.Group>
+					</Checkbox.Group>
+				{group.kinds.vulns ? (
+					<div className="notify-groups__severities">
+						<Text strong>{t("漏洞等级")}</Text>
+						<Checkbox.Group
+							aria-label={t("漏洞等级")}
+							className="notify-groups__severity-list"
+							value={group.vulnSeverities}
+							onChange={(values) =>
+								onChange({
+									...group,
+									// Highest first, whatever order the boxes were ticked in.
+									vulnSeverities: SENTINEL_VULN_SEVERITIES.filter((severity) => values.includes(severity)),
+								})
+							}
+						>
+							{SENTINEL_VULN_SEVERITIES.map((severity) => (
+								<Checkbox key={severity} value={severity}>
+									{SENTINEL_VULN_SEVERITY_LABELS[severity]}
+								</Checkbox>
+							))}
+						</Checkbox.Group>
+						{group.vulnSeverities.length === 0 ? (
+							<Text type="secondary">{t("没有勾选等级，这个组不会收到漏洞通知")}</Text>
+						) : null}
+					</div>
+				) : null}
 				<SettingsNote>{t("自动通知按勾选类别发送；手动通知发送到所有已启用组，不受类别限制。")}</SettingsNote>
 			</SettingsSection>
 			<SettingsSection
@@ -365,7 +409,7 @@ export function NotifyPanel({
 			render: (_, group) => (
 				<Space size={[0, 4]} wrap>
 					{KINDS.filter(([key]) => group.kinds[key]).map(([key, name]) => (
-						<Tag key={key}>{name}</Tag>
+						<Tag key={key}>{key === "vulns" ? vulnKindName(group.vulnSeverities) : name}</Tag>
 					))}
 					{!KINDS.some(([key]) => group.kinds[key]) ? <Text type="secondary">{t("仅手动通知")}</Text> : null}
 				</Space>
@@ -449,7 +493,14 @@ export function NotifyPanel({
 						type="primary"
 						icon={<PlusOutlined />}
 						onClick={() =>
-							edit({ id: crypto.randomUUID(), name: "", enabled: true, kinds: allKinds(true), targets: [newTarget()] })
+							edit({
+								id: crypto.randomUUID(),
+								name: "",
+								enabled: true,
+								kinds: allKinds(true),
+								vulnSeverities: [...SENTINEL_VULN_SEVERITIES],
+								targets: [newTarget()],
+							})
 						}
 					>
 						{t("新增通知组")}

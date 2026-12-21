@@ -10,8 +10,11 @@
  */
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import * as docker from "../src/docker.ts";
 import { createTerminal, type TerminalDeps } from "../src/terminal.ts";
+
+afterEach(() => vi.restoreAllMocks());
 
 interface FakeShell {
 	stdout: PassThrough;
@@ -47,7 +50,7 @@ function harness(overrides: Partial<TerminalDeps> = {}): {
 	const exits: Array<number | null> = [];
 	const starts: Array<{ container: string; cols: number; rows: number }> = [];
 	const deps: TerminalDeps = {
-		isRunning: async () => true,
+		containerState: async () => "running",
 		start: (container, cols, rows) => {
 			starts.push({ container, cols, rows });
 			const shell = fakeShell();
@@ -122,11 +125,98 @@ test("different projects can keep independent live shells", async () => {
 });
 
 test("a stopped container is reported in words, and no shell is started", async () => {
-	const { terminal, starts } = harness({ isRunning: async () => false });
+	const { terminal, starts } = harness({ containerState: async () => "stopped" });
 	const opened = await terminal.open({ ...project("c1"), container: "c1" });
 	expect(opened.outcome).toBe("failed");
 	expect(opened.outcome === "failed" ? opened.error : "").toContain("c1");
 	expect(starts).toHaveLength(0);
+});
+
+test("a local terminal runs on the host with the project work directory and no container state check", async () => {
+	const starts: Array<{ workdir: string; cols: number; rows: number }> = [];
+	const shell = fakeShell();
+	const containerState = vi.fn(async () => "running" as const);
+	const { terminal } = harness({
+		containerState,
+		startLocal: (workdir, cols, rows) => {
+			starts.push({ workdir, cols, rows });
+			return shell as unknown as ReturnType<NonNullable<TerminalDeps["startLocal"]>>;
+		},
+	});
+	const opened = await terminal.open({
+		projectId: "local-project",
+		projectName: "Local",
+		container: "",
+		executorKind: "local",
+		workDir: "/tmp/local-project",
+		cols: 100,
+		rows: 30,
+	});
+	expect(opened.outcome).toBe("opened");
+	expect(opened.outcome === "opened" ? opened.session.container : "container").toBe("");
+	expect(starts).toEqual([{ workdir: "/tmp/local-project", cols: 100, rows: 30 }]);
+	expect(containerState).not.toHaveBeenCalled();
+	terminal.dispose();
+
+	const unavailable = createTerminal({ onOutput: vi.fn(), onExit: vi.fn() });
+	const failed = await unavailable.open({
+		projectId: "missing-workdir",
+		projectName: "Missing",
+		container: "",
+		executorKind: "local",
+		cols: 100,
+		rows: 30,
+	});
+	expect(failed).toEqual({ outcome: "failed", error: "项目工作目录不可用，终端不可用" });
+	unavailable.dispose();
+});
+
+test("a pipe-backed local shell echoes, edits and submits input", async () => {
+	const shell = Object.assign(fakeShell(), { localLineMode: true });
+	const { terminal, output } = harness({
+		startLocal: () => shell as unknown as ReturnType<NonNullable<TerminalDeps["startLocal"]>>,
+	});
+	await terminal.open({
+		projectId: "local-pipe",
+		projectName: "Local",
+		container: "",
+		executorKind: "local",
+		workDir: "/tmp/local-pipe",
+		cols: 80,
+		rows: 24,
+	});
+	terminal.write("local-pipe", "echox\x7f OK\r");
+	expect(output.join("")).toContain("\b \b OK\r\n");
+	expect(shell.stdin.read()?.toString()).toBe("echo OK\n");
+	terminal.write("local-pipe", "draft\x03next\n");
+	expect(output.join("")).toContain("draft");
+	expect(shell.stdin.read()?.toString()).toBe("next\n");
+	terminal.dispose();
+});
+
+test("a paused container is rejected before docker exec and is never automatically unpaused", async () => {
+	const run = vi.spyOn(docker, "runDocker").mockResolvedValue({ code: 0, stdout: "true true\n", stderr: "" });
+	const terminal = createTerminal({ onOutput: vi.fn(), onExit: vi.fn() });
+	const result = await terminal.open({ ...project("c1"), container: "c1" });
+	expect(result.outcome).toBe("failed");
+	expect(result.outcome === "failed" ? result.error : "").toContain("工作容器已暂停");
+	expect(result.outcome === "failed" ? result.error : "").toContain("构建镜像不会替换已有容器");
+	expect(run.mock.calls.map(([args]) => args[0])).toEqual(["inspect"]);
+	expect(terminal.sessions()).toEqual([]);
+	terminal.dispose();
+});
+
+test("reopening checks paused state before reattaching a cached shell", async () => {
+	let state: "running" | "paused" = "running";
+	const { terminal, starts } = harness({ containerState: async () => state });
+	await terminal.open({ ...project("c1"), container: "c1" });
+	state = "paused";
+	expect((await terminal.open({ ...project("c1"), container: "c1" })).outcome).toBe("failed");
+	expect(starts).toHaveLength(1);
+	state = "running";
+	expect((await terminal.open({ ...project("c1"), container: "c1" })).outcome).toBe("opened");
+	expect(starts).toHaveLength(1);
+	terminal.dispose();
 });
 
 test("the scrollback is capped and keeps the newest output", async () => {

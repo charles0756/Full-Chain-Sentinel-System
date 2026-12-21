@@ -6,7 +6,7 @@
 | --- | --- |
 | 上行消息 | 14 种 |
 | 下行消息 | 11 种 |
-| 处理代码 | `packages/web/src/server.ts` 第 2271–2281、2282–2298、2299–2305、2306–2313、2314–2318、4432–4437、4438–4455、4456–4468、4469–4471、4472–4488、4489–4500、4501–4514、4515–4529、4530–4555 行 |
+| 处理代码 | `packages/web/src/server.ts` 第 2715–2725、2726–2742、2743–2749、2750–2757、2758–2762、5282–5284、5285–5301、5302–5313、5314–5327、5328–5342、5343–5368、5245–5250、5251–5268、5269–5281行 |
 
 字段形状以 `packages/web/src/protocol.ts` 为准（浏览器视角在 `packages/web/webui/src/types.ts`）。通用约定见 [README](README.md)。「字段」一行给出字段名、类型和类型定义里的注释。
 
@@ -90,10 +90,6 @@
 			"asset_library_read": true,
 			"mitm_read": true
 		},
-		"commander": {
-			"bash": true,
-			"read": true
-		},
 		"subagentMaxTurns": 100,
 		"plugins": {
 			"main": {
@@ -130,6 +126,8 @@
 
 保存通知配置。
 
+通知组勾选了 `kinds.vulns`（漏洞评审结果）时，由 `vulnSeverities` 决定它接收哪些等级的漏洞通知；取值和缺省见下面的 `notify_config`。
+
 | 项目 | 内容 |
 | --- | --- |
 | 字段 | `config`：SentinelNotifyConfig |
@@ -154,8 +152,13 @@
 					"codeIntel": true,
 					"goals": true,
 					"engines": true,
-					"pocs": true
+					"pocs": true,
+					"containerSecurity": true
 				},
+				"vulnSeverities": [
+					"critical",
+					"high"
+				],
 				"targets": [
 					{
 						"id": "id-1",
@@ -356,9 +359,11 @@
 
 新建或修改一条指挥思路。
 
+`input.nameHint` 和 `input.targetsHint` 是选中这条思路时新建工程向导里「工程名称」和「目标清单」两个输入框的提示字，可省略；省略或写成空串表示用通用提示。`input.defaultCapabilities` 是选中这条思路时新建工程默认开启的工具能力，可省略，省略表示一项都不开；操作员在向导里可以改。
+
 | 项目 | 内容 |
 | --- | --- |
-| 字段 | `input`（可选）：{ id?: string；`name`：string；`text`：string } |
+| 字段 | `input`（可选）：{ id?: string；`name`：string；`text`：string；`nameHint`?: string；`targetsHint`?: string；`defaultCapabilities`?: Partial<SentinelEngineCapabilities> } |
 | 回复请求方 | `error`、`doctrine_saved` |
 | 广播 | 无 |
 | 失败文案 | `未配置配置目录，无法保存指挥思路` |
@@ -370,7 +375,14 @@
 	"type": "save_doctrine",
 	"input": {
 		"name": "示例文本",
-		"text": "示例文本"
+		"text": "示例文本",
+		"nameHint": "示例文本",
+		"targetsHint": "示例文本",
+		"defaultCapabilities": {
+			"droid": false,
+			"ios": false,
+			"credentials": true
+		}
 	}
 }
 ```
@@ -450,10 +462,6 @@
 			"asset_library_read": true,
 			"mitm_read": true
 		},
-		"commander": {
-			"bash": true,
-			"read": true
-		},
 		"subagentMaxTurns": 100,
 		"plugins": {
 			"main": {
@@ -528,10 +536,6 @@
 				"asset_library_write": true,
 				"asset_library_read": true,
 				"mitm_read": true
-			},
-			"commander": {
-				"bash": true,
-				"read": true
 			}
 		}
 	],
@@ -548,6 +552,10 @@
 ### `notify_config`
 
 通知配置，以及有投递结果时最近一次的结果。
+
+`config.groups[].kinds` 是一个通知组接收哪些类别的推送：`runs`（运行报告）、`vulns`（漏洞评审结果）、`codeIntel`（开源情报）、`goals`（持续目标结束）、`engines`（工程完成）、`pocs`（POC 订阅失败）、`containerSecurity`（容器安全告警）。每一项缺省为 `true`，服务端保存时补齐。`containerSecurity` 由容器安全监控在产生 `push` 为 `true` 的告警时触发（见 [http-api.md](../http-api.md) 的「容器安全监控」）。
+
+`config.groups[].vulnSeverities` 是「漏洞评审结果」推哪些等级的漏洞：`critical`（严重）、`high`（高危）、`medium`（中危）、`low`（低危）、`info`（信息）。一条漏洞评审成功后按它的最终等级匹配：只发给 `kinds.vulns` 为 `true` 且 `vulnSeverities` 含这个等级的启用通知组，所以同一条漏洞可以到一个组、不到另一个组；空数组表示这个组不接收漏洞通知。字段缺失时按五个等级全选读取，早于这个字段的配置文件因此行为不变；不在这些取值里的等级被丢弃，保存时按上面列出的顺序排列。其它类别不看这个字段，输入框旁单条强制发送的通知也不看。
 
 | 项目 | 内容 |
 | --- | --- |
@@ -569,8 +577,13 @@
 					"codeIntel": true,
 					"goals": true,
 					"engines": true,
-					"pocs": true
+					"pocs": true,
+					"containerSecurity": true
 				},
+				"vulnSeverities": [
+					"critical",
+					"high"
+				],
 				"targets": [
 					{
 						"id": "id-1",
@@ -766,6 +779,8 @@
 
 指挥思路列表。
 
+每条思路可以带 `nameHint`、`targetsHint`（新建工程向导里两个输入框的提示字）和 `defaultCapabilities`（新建工程默认开启的工具能力），都是可选的：没有提示字时前端用通用提示，没有默认能力时一项都不开。内置思路也带这些字段。
+
 | 项目 | 内容 |
 | --- | --- |
 | 字段 | `doctrines`：SentinelDoctrineView[] |
@@ -779,7 +794,14 @@
 			"id": "id-1",
 			"name": "示例文本",
 			"text": "示例文本",
-			"builtin": true
+			"builtin": true,
+			"nameHint": "示例文本",
+			"targetsHint": "示例文本",
+			"defaultCapabilities": {
+				"droid": false,
+				"ios": false,
+				"credentials": true
+			}
 		}
 	]
 }
@@ -788,6 +810,8 @@
 ### `doctrine_saved`
 
 一条指挥思路保存后的结果。
+
+保存下来的思路带 `nameHint`、`targetsHint`、`defaultCapabilities` 这三个可选字段，含义同 `doctrines`；没填的字段不出现在结果里。
 
 | 项目 | 内容 |
 | --- | --- |
@@ -801,7 +825,14 @@
 		"id": "id-1",
 		"name": "示例文本",
 		"text": "示例文本",
-		"builtin": true
+		"builtin": true,
+		"nameHint": "示例文本",
+		"targetsHint": "示例文本",
+		"defaultCapabilities": {
+			"droid": false,
+			"ios": false,
+			"credentials": true
+		}
 	},
 	"error": "示例错误信息"
 }

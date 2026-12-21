@@ -12,7 +12,7 @@
  * Three ids are leftovers from the fixed-slot layout. `zg-endpoint` and
  * `zg-judge` are read only by the one-time migration, which reuses them as entry
  * ids so a downgrade still finds its slots. `zg-commander` is read only by the
- * migration, which offers it as the initial 指挥端点 role.
+ * migration, which offers it as the initial 协调者 role.
  */
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -119,6 +119,10 @@ function readCapabilities(
 		capabilities.thinkingLevelMap = model.thinkingLevelMap as SentinelModelCapabilities["thinkingLevelMap"];
 	}
 	if (model.compat !== undefined) capabilities.compat = model.compat as SentinelModelCapabilities["compat"];
+	if (model.requestOverridesByThinkingLevel !== undefined) {
+		capabilities.requestOverridesByThinkingLevel =
+			model.requestOverridesByThinkingLevel as SentinelModelCapabilities["requestOverridesByThinkingLevel"];
+	}
 	if (model.headers !== undefined) capabilities.headers = model.headers as Record<string, string>;
 	const input = readInput(model.input);
 	if (input) capabilities.input = input;
@@ -234,7 +238,7 @@ export function writeProviderModelConfig(
 	}
 	if (capabilities) {
 		const advanced = cleanModelAdvancedSettings(capabilities);
-		for (const field of ["thinkingLevelMap", "compat"] as const) {
+		for (const field of ["thinkingLevelMap", "compat", "requestOverridesByThinkingLevel"] as const) {
 			if (advanced[field] === null) delete nextModel[field];
 			else if (advanced[field] !== undefined) nextModel[field] = advanced[field];
 		}
