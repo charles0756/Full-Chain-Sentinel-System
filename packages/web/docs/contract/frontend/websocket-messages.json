@@ -4434,7 +4434,8 @@
 							"droid": false,
 							"ios": false,
 							"credentials": true,
-							"localBoard": false
+							"localBoard": false,
+							"hives": false
 						},
 						"schedule": {
 							"timezone": "text",
@@ -4674,8 +4675,8 @@
 			},
 			"engine_steer_coordinator": {
 				"domain": "engine",
-				"description": "操作员向协调者追加要求或提问。操作员不直接往黑板上给成员发消息，也不和成员对话，介入一律经过协调者。",
-				"fields": "`id`：string；`text`：string",
+				"description": "`replaceBrief: true` 仅用于已暂停的蜂群（`kind: team`）：将 `text` 保存为当前任务说明，再建立协调者和成员的待投递消息。后续恢复时，协调者的系统提示使用新任务说明，第一次模型调用就处理待投递上下文；无需先完成一次通用恢复调用。原有成员、会话、分工和成果保留。客户端应等待匹配的 `engine_post` 和任务说明已更新的 `engine_update`，再发送 `engine_resume`。省略该字段时保持追加消息语义。",
+				"fields": "`id`：string；`text`：string；`replaceBrief?`：boolean",
 				"replies": [
 					"error"
 				],
@@ -4685,14 +4686,15 @@
 					"engine_update",
 					"sessions"
 				],
-				"failures": "`工程不存在`、`消息不能为空`、`只有运行中或已完成的工程可以向协调者追加要求`、`协调者模型未配置：请先在「设置 → 模型 → 工程角色分配」给「协调者」选择模型（或让它跟随主模型）`",
+				"failures": "`工程不存在`、`消息不能为空`、`只有已暂停、运行中或已完成的工程可以向协调者追加要求`、`只有已暂停的蜂群可以替换任务说明`、`协调者模型未配置：请先在「设置 → 模型 → 工程角色分配」给「协调者」选择模型（或让它跟随主模型）`",
 				"schema": {
 					"$ref": "#/$defs/Ws.client.engine_steer_coordinator"
 				},
 				"example": {
 					"type": "engine_steer_coordinator",
 					"id": "id-1",
-					"text": "示例文本"
+					"text": "示例文本",
+					"replaceBrief": true
 				}
 			},
 			"engine_board": {
@@ -6460,7 +6462,6 @@
 							"executor": "follow-main",
 							"verifier": "follow-main",
 							"monitor": "follow-main",
-							"workprocess": "follow-main",
 							"guard": "follow-main"
 						},
 						"reviewerAuto": true,
@@ -6508,12 +6509,6 @@
 								"followedMain": true
 							},
 							"monitor": {
-								"entryId": "m-1",
-								"entryName": "DeepSeek",
-								"modelId": "deepseek-chat",
-								"followedMain": true
-							},
-							"workprocess": {
 								"entryId": "m-1",
 								"entryName": "DeepSeek",
 								"modelId": "deepseek-chat",
@@ -10467,6 +10462,40 @@
 						"kind": "engagement",
 						"brief": null,
 						"goal": null,
+						"hives": [
+							{
+								"id": "hive-1",
+								"engineId": "id-1",
+								"seq": 1,
+								"name": "web",
+								"handle": "web",
+								"description": "登录面与认证边界",
+								"status": "open",
+								"goal": {
+									"id": "goal-1",
+									"objective": "完成登录面越权验证",
+									"criteria": [
+										"复现越权请求并附响应"
+									],
+									"status": "active",
+									"roundsUsed": 1,
+									"noProgressStreak": 0,
+									"progress": {
+										"done": [],
+										"todo": [
+											"复现越权请求"
+										],
+										"blockers": []
+									},
+									"createdAt": 1763973000000,
+									"updatedAt": 1763973000000
+								},
+								"closedAt": null,
+								"closeNote": null,
+								"createdAt": 1763973000000,
+								"updatedAt": 1763973000000
+							}
+						],
 						"submissionSource": "text",
 						"projectId": "project-1",
 						"projectName": "示例文本",
@@ -10498,7 +10527,8 @@
 							"droid": false,
 							"ios": false,
 							"credentials": true,
-							"localBoard": true
+							"localBoard": true,
+							"hives": true
 						},
 						"createdAt": 1763973000000,
 						"startedAt": 1763973000000,
@@ -10535,6 +10565,7 @@
 							{
 								"id": "obj-1",
 								"engineId": "id-1",
+								"hiveId": "hive-1",
 								"kind": "host",
 								"label": "example.com",
 								"ref": "https://example.com",
@@ -10549,6 +10580,7 @@
 							{
 								"id": "member-2",
 								"engineId": "id-1",
+								"hiveId": "hive-1",
 								"role": "executor",
 								"name": "web1",
 								"handle": "web1",
@@ -10577,14 +10609,15 @@
 							{
 								"id": "assign-1",
 								"engineId": "id-1",
+								"hiveId": "hive-1",
 								"seq": 1,
 								"title": "登录面排查",
 								"objective": "验证认证边界",
+								"target": "https://example.com",
 								"objectId": "obj-1",
 								"kind": "test",
 								"sourceArtifactId": null,
 								"sourceReviewId": null,
-								"target": "https://example.com",
 								"ownerMemberId": "member-2",
 								"ownerName": "web1",
 								"verifierMemberId": "member-3",
@@ -10605,6 +10638,7 @@
 							{
 								"id": "art-1",
 								"engineId": "id-1",
+								"hiveId": "hive-1",
 								"assignmentId": "assign-1",
 								"kind": "finding",
 								"version": 1,
@@ -10627,6 +10661,7 @@
 							{
 								"id": "rev-1",
 								"engineId": "id-1",
+								"hiveId": "hive-1",
 								"assignmentId": "assign-1",
 								"artifactId": "art-1",
 								"artifactVersion": 1,
@@ -10730,6 +10765,7 @@
 					"post": {
 						"id": "post-1",
 						"engineId": "id-1",
+						"hiveId": "hive-1",
 						"seq": 1,
 						"authorMemberId": "member-1",
 						"authorName": "coordinator",
@@ -10762,7 +10798,7 @@
 			},
 			"engine_board": {
 				"domain": "engine",
-				"description": "一个工程的黑板全文：`posts` 是消息，`deliveries` 是每条消息对各接收成员的投递状态（`pending` 待处理、`delivered` 已送达正在处理、`acked` 已处理、`skipped` 已作废），`locks` 是当前的独占资源锁及其持有成员，`vulns` 是本工程成员提交到漏洞中枢的漏洞（不含回收站中的记录），`assets` 是本工程成员上报或测试过的资产，每项的 `memberIds` 是归属成员（首次上报的成员，以及时间线条目来源指向的成员）。",
+				"description": "一个工程的黑板全文：`posts` 是消息，`deliveries` 是每条消息对各接收成员的投递状态（`pending` 待处理、`delivered` 已送达正在处理、`acked` 已处理、`skipped` 已作废），`locks` 是当前的独占资源锁及其持有成员，`vulns` 是本工程成员提交到漏洞中枢的漏洞（不含回收站中的记录），`assets` 是本工程成员上报或测试过的资产，每项的 `memberIds` 是归属成员（首次上报的成员，以及时间线条目来源指向的成员）。开启多蜂巢分区后，`posts` 带各自所属蜂巢的 `hiveId`（工程级消息为 `null`），`locks` 带持锁成员所在蜂巢的 `hiveId`，但锁的互斥范围仍是整个工程。",
 				"fields": "`board`：SentinelSwarmBoardSnapshot",
 				"sentWhen": "回复 `engine_board` 时，只发给发出消息的连接",
 				"schema": {
@@ -10776,6 +10812,7 @@
 							{
 								"id": "post-1",
 								"engineId": "id-1",
+								"hiveId": "hive-1",
 								"seq": 1,
 								"authorMemberId": "member-1",
 								"authorName": "coordinator",
@@ -10821,6 +10858,7 @@
 						"locks": [
 							{
 								"engineId": "id-1",
+								"hiveId": "hive-1",
 								"resourceKey": "account:admin",
 								"ownerMemberId": "member-2",
 								"ownerName": "web1",
@@ -11041,6 +11079,40 @@
 							"kind": "engagement",
 							"brief": null,
 							"goal": null,
+							"hives": [
+								{
+									"id": "hive-1",
+									"engineId": "id-1",
+									"seq": 1,
+									"name": "web",
+									"handle": "web",
+									"description": "登录面与认证边界",
+									"status": "open",
+									"goal": {
+										"id": "goal-1",
+										"objective": "完成登录面越权验证",
+										"criteria": [
+											"复现越权请求并附响应"
+										],
+										"status": "active",
+										"roundsUsed": 1,
+										"noProgressStreak": 0,
+										"progress": {
+											"done": [],
+											"todo": [
+												"复现越权请求"
+											],
+											"blockers": []
+										},
+										"createdAt": 1763973000000,
+										"updatedAt": 1763973000000
+									},
+									"closedAt": null,
+									"closeNote": null,
+									"createdAt": 1763973000000,
+									"updatedAt": 1763973000000
+								}
+							],
 							"submissionSource": "text",
 							"projectId": "project-1",
 							"projectName": "示例文本",
@@ -11072,7 +11144,8 @@
 								"droid": false,
 								"ios": false,
 								"credentials": true,
-								"localBoard": true
+								"localBoard": true,
+								"hives": true
 							},
 							"createdAt": 1763973000000,
 							"startedAt": 1763973000000,
@@ -11109,6 +11182,7 @@
 								{
 									"id": "obj-1",
 									"engineId": "id-1",
+									"hiveId": "hive-1",
 									"kind": "host",
 									"label": "example.com",
 									"ref": "https://example.com",
@@ -11123,6 +11197,7 @@
 								{
 									"id": "member-2",
 									"engineId": "id-1",
+									"hiveId": "hive-1",
 									"role": "executor",
 									"name": "web1",
 									"handle": "web1",
@@ -11151,14 +11226,15 @@
 								{
 									"id": "assign-1",
 									"engineId": "id-1",
+									"hiveId": "hive-1",
 									"seq": 1,
 									"title": "登录面排查",
 									"objective": "验证认证边界",
+									"target": "https://example.com",
 									"objectId": "obj-1",
 									"kind": "test",
 									"sourceArtifactId": null,
 									"sourceReviewId": null,
-									"target": "https://example.com",
 									"ownerMemberId": "member-2",
 									"ownerName": "web1",
 									"verifierMemberId": "member-3",
@@ -11179,6 +11255,7 @@
 								{
 									"id": "art-1",
 									"engineId": "id-1",
+									"hiveId": "hive-1",
 									"assignmentId": "assign-1",
 									"kind": "finding",
 									"version": 1,
@@ -11201,6 +11278,7 @@
 								{
 									"id": "rev-1",
 									"engineId": "id-1",
+									"hiveId": "hive-1",
 									"assignmentId": "assign-1",
 									"artifactId": "art-1",
 									"artifactVersion": 1,
@@ -18596,7 +18674,6 @@
 				"commander",
 				"executor",
 				"monitor",
-				"workprocess",
 				"guard"
 			]
 		},
@@ -18747,16 +18824,6 @@
 									"type": "null"
 								}
 							]
-						},
-						"workprocess": {
-							"anyOf": [
-								{
-									"$ref": "#/$defs/SentinelResolvedModelView"
-								},
-								{
-									"type": "null"
-								}
-							]
 						}
 					},
 					"required": [
@@ -18768,7 +18835,6 @@
 						"executor",
 						"verifier",
 						"monitor",
-						"workprocess",
 						"guard"
 					]
 				},
@@ -18807,9 +18873,6 @@
 						},
 						"verifier": {
 							"type": "string"
-						},
-						"workprocess": {
-							"type": "string"
 						}
 					},
 					"required": [
@@ -18821,7 +18884,6 @@
 						"executor",
 						"verifier",
 						"monitor",
-						"workprocess",
 						"guard"
 					]
 				}
@@ -20908,6 +20970,10 @@
 				"droid": {
 					"type": "boolean",
 					"description": "Worker sessions mount the Android toolset (device, apk, frida, capture)."
+				},
+				"hives": {
+					"type": "boolean",
+					"description": "Multi-hive partitioning (多蜂巢分区): members, posts, objects, assignments and Goals are isolated per hive. Defaults false."
 				},
 				"ios": {
 					"type": "boolean",
@@ -30183,7 +30249,7 @@
 				},
 				"capabilities": {
 					"$ref": "#/$defs/Partial__SentinelEngineCapabilities",
-					"description": "What the run's member sessions may mount. `droid`, `ios` and `credentials` default off when omitted; `localBoard` defaults on (or to `SENTINEL_SWARM_LOCAL_BOARD` when set) when omitted."
+					"description": "What the run's member sessions may mount. `droid`, `ios`, `credentials` and `hives` default off when omitted; `localBoard` defaults on (or to `SENTINEL_SWARM_LOCAL_BOARD` when set) when omitted."
 				},
 				"doctrines": {
 					"type": "array",
@@ -30533,6 +30599,9 @@
 				"id": {
 					"type": "string"
 				},
+				"replaceBrief": {
+					"type": "boolean"
+				},
 				"text": {
 					"type": "string"
 				}
@@ -30744,6 +30813,13 @@
 							"type": "null"
 						}
 					]
+				},
+				"hives": {
+					"type": "array",
+					"description": "Hive partitions when multi-hive is enabled; empty otherwise and for legacy runs.",
+					"items": {
+						"$ref": "#/$defs/SentinelSwarmHive"
+					}
 				},
 				"id": {
 					"type": "string"
@@ -30972,6 +31048,13 @@
 						"$ref": "#/$defs/SentinelSwarmEvidenceRef"
 					}
 				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition inherited from its assignment; null for non-hive runs."
+				},
 				"id": {
 					"type": "string"
 				},
@@ -31067,6 +31150,13 @@
 				},
 				"engineId": {
 					"type": "string"
+				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition this assignment belongs to; null for non-hive runs."
 				},
 				"id": {
 					"type": "string"
@@ -31206,6 +31296,10 @@
 					"type": "boolean",
 					"description": "Worker sessions mount the Android toolset (device, apk, frida, capture)."
 				},
+				"hives": {
+					"type": "boolean",
+					"description": "Multi-hive partitioning (多蜂巢分区): members, posts, objects, assignments and Goals are isolated per hive. Defaults false."
+				},
 				"ios": {
 					"type": "boolean",
 					"description": "Worker sessions mount the iOS toolset; independent of Android."
@@ -31219,7 +31313,8 @@
 				"droid",
 				"ios",
 				"credentials",
-				"localBoard"
+				"localBoard",
+				"hives"
 			]
 		},
 		"SentinelTeamGoal": {
@@ -31398,6 +31493,88 @@
 				"active"
 			]
 		},
+		"SentinelSwarmHive": {
+			"type": "object",
+			"description": "One partition of a multi-hive Swarm run (多蜂巢分区). Each hive owns its members, blackboard posts, objects, assignments, artifacts, reviews and coordinator Goal. The coordinator sees every hive; a member only reads and is woken inside its own hive. Project-level assets, vulnerabilities, credentials and authorization stay shared.",
+			"properties": {
+				"description": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"closedAt": {
+					"type": [
+						"number",
+						"null"
+					]
+				},
+				"closeNote": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"createdAt": {
+					"type": "number"
+				},
+				"engineId": {
+					"type": "string"
+				},
+				"goal": {
+					"description": "Coordinator-only Goal of this hive; null before it is set.",
+					"anyOf": [
+						{
+							"$ref": "#/$defs/SentinelTeamGoal"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"handle": {
+					"type": "string",
+					"description": "Normalized name used to resolve hive references case-insensitively."
+				},
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				},
+				"seq": {
+					"type": "number",
+					"description": "Monotonic 1-based creation order inside the engine."
+				},
+				"status": {
+					"$ref": "#/$defs/SentinelSwarmHiveStatus"
+				},
+				"updatedAt": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"id",
+				"engineId",
+				"seq",
+				"name",
+				"handle",
+				"description",
+				"status",
+				"goal",
+				"closedAt",
+				"closeNote",
+				"createdAt",
+				"updatedAt"
+			]
+		},
+		"SentinelSwarmHiveStatus": {
+			"description": "Lifecycle of one hive partition inside a multi-hive Swarm run.",
+			"enum": [
+				"open",
+				"closed"
+			]
+		},
 		"SentinelEngineKind": {
 			"description": "What an execution is: a penetration-testing engagement (工程) bound to targets, doctrines and a report, or a generic multi-agent team (蜂群) driven by a task brief with an optional report.",
 			"enum": [
@@ -31425,6 +31602,13 @@
 				"handle": {
 					"type": "string",
 					"description": "Case-insensitive normalized mention handle, unique inside the engine."
+				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition this member belongs to; null when multi-hive is off and for the coordinator."
 				},
 				"id": {
 					"type": "string"
@@ -31573,6 +31757,13 @@
 				},
 				"engineId": {
 					"type": "string"
+				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition this object belongs to; null for engine-level targets and non-hive runs."
 				},
 				"id": {
 					"type": "string"
@@ -31803,6 +31994,13 @@
 				},
 				"engineId": {
 					"type": "string"
+				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition inherited from its assignment; null for non-hive runs."
 				},
 				"id": {
 					"type": "string"
@@ -32231,6 +32429,13 @@
 						"$ref": "#/$defs/SentinelSwarmEvidenceRef"
 					}
 				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive partition this post belongs to; null for engine-level notices and non-hive runs."
+				},
 				"id": {
 					"type": "string"
 				},
@@ -32489,6 +32694,13 @@
 				},
 				"engineId": {
 					"type": "string"
+				},
+				"hiveId": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "Hive of the member or assignment holding the lock; null for non-hive runs."
 				},
 				"ownerMemberId": {
 					"type": "string"
