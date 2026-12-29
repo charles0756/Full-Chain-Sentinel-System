@@ -14,10 +14,13 @@ import {
 	capabilitiesForCreate,
 	composeTeamBrief,
 	CreateEngineForm,
+	DoctrineManager,
 	EnginePage,
 	EngineReportTemplate,
 	EngineReportTemplateBody,
 	engineElapsedMs,
+	enginePendingStart,
+	engineStatusLabel,
 	TaskBoard,
 } from "./EnginePage.tsx";
 
@@ -267,12 +270,78 @@ test("the team wizard puts one-click brief optimization beside the task brief", 
 	expect(html).toContain("enginewiz-brief-actions");
 });
 
+test("the team wizard puts split tasks beside the task brief, disabled until two lines exist", () => {
+	const html = renderToStaticMarkup(
+		createElement(CreateEngineForm, {
+			securityCheck: false,
+			team: true,
+			doctrines: [],
+			presets: [],
+			hasProject: true,
+			project: null,
+			judgeAvailable: false,
+			onCancel: () => {},
+			onSubmit: () => {},
+			onSecurityCreated: () => {},
+		}),
+	);
+	expect(html).toContain("拆分任务");
+	expect(html).toContain('aria-pressed="false"');
+	const trigger = html.match(/<span class="enginewiz-split-trigger">[\s\S]*?<\/button>/)?.[0] ?? "";
+	expect(trigger).toContain("拆分任务");
+	expect(trigger).toContain("disabled");
+});
+
+test("the doctrine manager offers edit on custom doctrines and copy on built-ins", () => {
+	const html = renderToStaticMarkup(
+		createElement(DoctrineManager, {
+			doctrines: [
+				{ id: "attack-defense-web", name: "攻防Web渗透打点", text: "第一行", builtin: true },
+				{
+					id: "custom-1",
+					name: "内网打点",
+					text: "先打点，再横向。",
+					builtin: false,
+					nameHint: "如：内网一批 Web 目标",
+					targetsHint: "10.0.0.1",
+					defaultCapabilities: { droid: true },
+				},
+			],
+			onClose: () => {},
+			onSave: async () => null,
+			onDelete: () => {},
+		}),
+	);
+	expect(html).toContain("编辑");
+	expect(html).toContain("删除");
+	expect(html).toContain("复制为自定义思路");
+});
+
 test("the acceptance goal is appended to the task brief on submission", () => {
 	expect(composeTeamBrief("整理仓库的接口文档", "")).toBe("整理仓库的接口文档");
 	expect(composeTeamBrief("  整理仓库的接口文档  ", "  ")).toBe("整理仓库的接口文档");
 	expect(composeTeamBrief(" 整理仓库的接口文档 ", " 每项发现都给出文件位置 ")).toBe(
 		"整理仓库的接口文档\n\n验收目标：\n每项发现都给出文件位置",
 	);
+});
+
+test("a manual-start engine reads as pending instead of paused", () => {
+	const manual = {
+		...fixtureEngine([], "paused"),
+		architecture: "swarm" as const,
+		startedAt: null,
+		schedule: null,
+	};
+	expect(enginePendingStart(manual)).toBe(true);
+	expect(engineStatusLabel(manual)).toBe("待启动");
+	expect(enginePendingStart({ ...manual, startedAt: 1_700_000_000_000 })).toBe(false);
+	expect(enginePendingStart({ ...manual, schedule: { phase: "finished" } as never })).toBe(false);
+	expect(engineStatusLabel({ ...manual, status: "running" })).toBe("运行中");
+	const pendingBody = renderToStaticMarkup(
+		createElement(EngineReportTemplateBody, { engine: manual, onPick: () => {} }),
+	);
+	expect(pendingBody).toContain("尚未启动");
+	expect(pendingBody).toContain("combobox");
 });
 
 test("elapsed time is shown only where it is known", () => {

@@ -1,6 +1,6 @@
 # 全链哨兵 Full Chain Sentinel System
 
-**简体中文** | [English](README.en.md) · **版本 2.3.10**
+**简体中文** | [English](README.en.md) · **版本 2.4.0**
 
 知攻善防实验室出品，基于 [pi](https://github.com/earendil-works/pi) 的授权渗透测试 Agent。通过中英文 Web 控制台，统一管理 Web、小程序与移动端测试、项目环境、审批和证据。
 
@@ -66,7 +66,7 @@ Windows 解压 `sentinel-web-windows-x64.zip` 后，在 PowerShell 运行 `.\sen
 
 ## 核心能力
 
-以下截图来自源码运行的完整控制台，使用独立本地项目、真实后端与 Docker 容器。报告模板相关截图更新至 **v2.3.4**，其余截图保留各自记录的版本；没有记录或未接入设备的页面按实际状态展示。[截图来源与更新方式](images/screenshots/README.md)。
+以下截图来自源码运行的完整控制台（独立临时数据目录、真实后端与 Docker 容器），由无头浏览器截取，页面内容为预置的模拟演示数据。截图更新至 **v2.4.0**；`setup.png`、`consent.png`、`project-create.png`、`plugins.png`、`plugin-development.png` 等文档引用图片保留原版本记录。详见[截图来源与更新方式](images/screenshots/README.md)。
 
 ### 1. 项目概览
 
@@ -115,15 +115,15 @@ Agent 上报漏洞时必须提供一键复现 POC：完整脚本、文件名、�
 <details>
 <summary>查看界面截图</summary>
 
-![实际代理流量记录](images/screenshots/mitm.png)
+![代理流量记录](images/screenshots/mitm.png)
 
 </details>
 
 ### 6. WebFuzz 发包工作台
 
-多标签编辑原始 HTTP 请求，选择项目代理、直连或 MITM 路由，查看响应报文、正文和响应头，检索响应内容并回看历史。下图为真实请求本地文档服务得到的 200 响应。
+多标签编辑原始 HTTP 请求，选择项目代理、直连或 MITM 路由，查看响应报文、正文和响应头，检索响应内容并回看历史。下图展示模拟项目中对订单接口的请求与 200 响应。
 
-![原始请求与真实响应](images/screenshots/webfuzz.png)
+![原始请求与响应](images/screenshots/webfuzz.png)
 
 ### 7. 业务建模
 
@@ -158,15 +158,15 @@ Agent 上报漏洞时必须提供一键复现 POC：完整脚本、文件名、�
 <details>
 <summary>查看界面截图</summary>
 
-![开源情报的首次使用引导](images/screenshots/code-intel.png)
+![开源情报监控与动态](images/screenshots/code-intel.png)
 
-![真实的新增仓库监控表单](images/screenshots/code-intel-create.png)
+![新增仓库监控表单](images/screenshots/code-intel-create.png)
 
 </details>
 
 ### 10. 安卓与 iOS 设备
 
-通过 DroidBridge 与 SentinelBridge 接入测试设备，管理反连凭据与连接状态，按会话启用 shell、文件、抓包、动态调试和应用分析工具。安卓需 root，iOS 需越狱；截图时没有接入设备。
+通过 DroidBridge 与 SentinelBridge 接入测试设备，管理反连凭据与连接状态，按会话启用 shell、文件、抓包、动态调试和应用分析工具。安卓需 root，iOS 需越狱；截图中的在线设备与连接状态为模拟演示数据。
 
 <details>
 <summary>查看界面截图</summary>
@@ -203,7 +203,7 @@ Agent 上报漏洞时必须提供一键复现 POC：完整脚本、文件名、�
 
 对话可启用监督模型与介入策略。监督页汇总会话阶段、进展、停滞、循环、建议与 Token 使用，便于定位任务为何继续或停止；具体策略在设置中配置。
 
-配合「资产与工具 → 打法库」，监督者按需带入利用方法：把一类漏洞的打法写成卡（触发条件、摘要、完整正文），工具返回的内容命中触发条件时，监督者判断与当前测试相关才提醒主 Agent 去读，每张卡每个对话最多提醒一次。内置 Fastjson、Log4j2、Shiro 三张卡，可增改和停用。
+配合「资产与工具 → 打法库」，监督者按需带入利用方法：把一类漏洞的打法写成卡（触发条件、摘要、完整正文），工具返回的内容命中触发条件时，监督者判断与当前测试相关才提醒主 Agent 去读，每张卡每个对话最多提醒一次。内置 Fastjson、Log4j2、Shiro、IIS ASP.NET 代码生成 RCE（CVE-2026-142748）四张卡，可增改和停用。
 
 <details>
 <summary>查看界面截图</summary>
@@ -225,9 +225,9 @@ Agent 上报漏洞时必须提供一键复现 POC：完整脚本、文件名、�
 
 ![模型库](images/screenshots/models.png)
 
-![模型角色分配（历史截图）](images/screenshots/model-roles.png)
+![模型角色分配](images/screenshots/model-roles.png)
 
-![真实 Docker 环境检查与网络设置](images/screenshots/environment.png)
+![Docker 环境检查与网络设置](images/screenshots/environment.png)
 
 </details>
 
@@ -268,7 +268,7 @@ Agent 上报漏洞时必须提供一键复现 POC：完整脚本、文件名、�
 
 ![MCP 服务器管理](images/screenshots/mcp.png)
 
-![真实的官方插件目录](images/screenshots/official-plugins.png)
+![官方插件目录](images/screenshots/official-plugins.png)
 
 </details>
 

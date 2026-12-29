@@ -7,7 +7,14 @@
  * with secondary configuration in drawers. Task details open in a modal.
  */
 
-import { DownOutlined, FileTextOutlined, PlusOutlined, ReadOutlined, SettingOutlined } from "@ant-design/icons";
+import {
+	DownOutlined,
+	FileTextOutlined,
+	PlusOutlined,
+	ReadOutlined,
+	SettingOutlined,
+	SplitCellsOutlined,
+} from "@ant-design/icons";
 import type { ProColumns } from "@ant-design/pro-components";
 import { ProTable } from "@ant-design/pro-components";
 import type { UploadFile } from "antd";
@@ -38,13 +45,14 @@ import {
 	Table,
 	Tabs,
 	Tag,
+	Tooltip,
 	Typography,
 } from "antd";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CredentialView } from "../../../src/credential-types.ts";
 import type { SecurityCheckRuleSummary } from "../../../src/security-check-types.ts";
-import { engineTargetText } from "../engine-targets.ts";
+import { buildSplitCreateInputs, composeTeamBrief, engineTargetText, splitTaskLines } from "../engine-targets.ts";
 import { optimizeTaskBrief } from "../engine-brief-api.ts";
 import { getLanguage, t } from "../i18n.ts";
 import { securityCheckRequest } from "../security-check-api.ts";
@@ -139,6 +147,20 @@ const ENGINE_STATUS_COLORS: Record<SentinelEngine["status"], string> = {
 	completed: "green",
 	stopped: "default",
 };
+
+/** A manually saved run waits paused before it ever starts: no startedAt and no schedule. */
+export function enginePendingStart(engine: SentinelEngine): boolean {
+	return engine.architecture === "swarm" && engine.status === "paused" && engine.startedAt === null && !engine.schedule;
+}
+
+/** The status shown to the operator: an unstarted manual run reads as pending, not paused. */
+export function engineStatusLabel(engine: SentinelEngine): string {
+	return enginePendingStart(engine) ? t("待启动") : ENGINE_STATUS_LABELS[engine.status];
+}
+
+function engineStatusColor(engine: SentinelEngine): string {
+	return enginePendingStart(engine) ? "blue" : ENGINE_STATUS_COLORS[engine.status];
+}
 
 function formatDuration(ms: number): string {
 	const minutes = Math.floor(ms / 60000);
@@ -316,6 +338,8 @@ function formatRemaining(at: number, now: number): string {
 
 /** What the doctrine editor sends; the hints and defaults are optional. */
 interface DoctrineInput {
+	/** Present only when editing an existing custom doctrine; omitted creates a new one. */
+	id?: string;
 	name: string;
 	text: string;
 	/** Placeholder of the 工程名称 field when this doctrine is picked. */
@@ -516,8 +540,8 @@ export function EnginePage(props: EnginePageProps) {
 					team={view === "create-team"}
 					onSecurityCreated={openBoard}
 					onCancel={() => setView("list")}
-					onSubmit={(input) => {
-						send({ type: "engine_create", input });
+					onSubmit={(inputs) => {
+						for (const input of inputs) send({ type: "engine_create", input });
 						setView("list");
 					}}
 				/>
@@ -542,7 +566,8 @@ export function EnginePage(props: EnginePageProps) {
 		const scheduled = !isLegacy && board.status === "scheduled";
 		const running = !isLegacy && board.status === "running";
 		const paused = !isLegacy && board.status === "paused";
-		const active = running || paused;
+		const pendingStart = enginePendingStart(board);
+		const active = running || (paused && !pendingStart);
 		// A stopped team keeps its members, board and sessions, so the operator can
 		// pick the work back up; a stopped engagement stays final.
 		const resumable = !isLegacy && (paused || (board.status === "stopped" && board.kind === "team"));
@@ -579,8 +604,8 @@ export function EnginePage(props: EnginePageProps) {
 						<Tag color={isLegacy ? "default" : board.kind === "team" ? "cyan" : "purple"}>
 							{isLegacy ? "旧版只读" : board.kind === "team" ? t("蜂群") : "Swarm"}
 						</Tag>
-						<Tag color={ENGINE_STATUS_COLORS[board.status]} variant="filled">
-							{ENGINE_STATUS_LABELS[board.status]}
+						<Tag color={engineStatusColor(board)} variant="filled">
+							{engineStatusLabel(board)}
 						</Tag>
 					</Space>
 				}
@@ -672,7 +697,7 @@ export function EnginePage(props: EnginePageProps) {
 									send({ type: "engine_resume", id: board.id });
 								}}
 							>
-								{t("继续")}
+								{pendingStart ? t("启动") : t("继续")}
 							</Button>
 						) : null}
 						{active ? (
@@ -1033,8 +1058,8 @@ export function EnginePage(props: EnginePageProps) {
 			key: "status",
 			width: 120,
 			render: (_, engine) => (
-				<Tag color={ENGINE_STATUS_COLORS[engine.status]} variant="filled">
-					{ENGINE_STATUS_LABELS[engine.status]}
+				<Tag color={engineStatusColor(engine)} variant="filled">
+					{engineStatusLabel(engine)}
 				</Tag>
 			),
 		},
@@ -1430,6 +1455,7 @@ export function EngineReportTemplateBody({
 }) {
 	const en = getLanguage() === "en";
 	const team = engine.kind === "team";
+	const pendingStart = enginePendingStart(engine);
 	const changeable = engine.status === "scheduled" || engine.status === "paused";
 	const frozen = engine.reportTemplate;
 	const kind = reportKindOf(frozen);
@@ -1451,7 +1477,7 @@ export function EngineReportTemplateBody({
 				: en
 					? "This run's final report was written without a template."
 					: "这份工程的总报告没有使用模板。"
-		: engine.status === "scheduled"
+		: engine.status === "scheduled" || pendingStart
 			? en
 				? "Not started. The coordinator writes the final report with the template set when it starts."
 				: "尚未启动：协调者启动时，按这里的模板撰写总报告。"
@@ -1999,12 +2025,7 @@ function ScheduleModal({
 	);
 }
 
-/** Appends the operator's acceptance goal to the task brief; an empty goal leaves the brief unchanged. */
-export function composeTeamBrief(brief: string, acceptanceGoal: string): string {
-	const task = brief.trim();
-	const goal = acceptanceGoal.trim();
-	return goal ? `${task}\n\n验收目标：\n${goal}` : task;
-}
+export { composeTeamBrief };
 
 export function CreateEngineForm(props: {
 	securityCheck: boolean;
@@ -2017,7 +2038,8 @@ export function CreateEngineForm(props: {
 	project: SentinelProjectInfo | null;
 	judgeAvailable: boolean;
 	onCancel(): void;
-	onSubmit(input: SentinelEngineCreateInput): void;
+	/** Submits one create input normally, or one per split line when split mode is on. */
+	onSubmit(inputs: SentinelEngineCreateInput[]): void;
 }) {
 	type WizardStep = 1 | 2 | 3 | 4;
 	const team = props.team === true;
@@ -2045,6 +2067,8 @@ export function CreateEngineForm(props: {
 	}, []);
 	useEffect(() => () => optimizeAbort.current?.abort(), []);
 	const [targets, setTargets] = useState("");
+	/** Split mode: one independent engagement/swarm per non-empty target line. */
+	const [splitMode, setSplitMode] = useState(false);
 	const [files, setFiles] = useState<UploadFile<UploadedFile>[]>([]);
 	const [selectedDoctrineId, setSelectedDoctrineId] = useState<string | null>(() =>
 		team
@@ -2094,7 +2118,7 @@ export function CreateEngineForm(props: {
 	useEffect(() => {
 		if (isRuleMode(gateMode)) lastRuleGate.current = gateMode;
 	}, [gateMode]);
-	const [startMode, setStartMode] = useState<"now" | "scheduled">("now");
+	const [startMode, setStartMode] = useState<"now" | "scheduled" | "manual">("now");
 	const [scheduleDraft, setScheduleDraft] = useState<ScheduleDraft>(() => emptyScheduleDraft());
 	const [formError, setFormError] = useState<string | null>(null);
 
@@ -2107,6 +2131,12 @@ export function CreateEngineForm(props: {
 		(file) => file.status !== "uploading" && (file.status !== "done" || !file.response),
 	);
 	const attachments = files.flatMap((file) => (file.status === "done" && file.response ? [file.response] : []));
+	const splitLines = splitTaskLines(team ? brief : targets);
+	const splitCount = splitLines.length;
+	const splitActive = !props.securityCheck && splitMode && splitCount >= 2;
+	useEffect(() => {
+		if (splitMode && splitCount < 2) setSplitMode(false);
+	}, [splitMode, splitCount]);
 	const stepMeta = props.securityCheck
 		? [
 				{ step: 1 as const, title: "选择规则", hint: "检查内容" },
@@ -2265,6 +2295,7 @@ export function CreateEngineForm(props: {
 					gateMode,
 					capabilities: capabilitiesForCreate(capabilities),
 					schedule: parsed.schedule,
+					...(startMode === "manual" ? { manualStart: true } : {}),
 				}
 			: {
 					name: name.trim(),
@@ -2280,9 +2311,17 @@ export function CreateEngineForm(props: {
 						? capabilitiesForCreate({ droid: false, ios: false, credentials: false, localBoard: true, hives: false })
 						: capabilitiesForCreate(capabilities),
 					schedule: parsed.schedule,
+					...(startMode === "manual" ? { manualStart: true } : {}),
 				};
 		if (!props.securityCheck) {
-			props.onSubmit(input);
+			const inputs = splitActive
+				? buildSplitCreateInputs(input, splitTaskLines(team ? brief : targets), {
+						acceptanceGoal,
+						attachments,
+						projectId: props.project?.id ?? "",
+					})
+				: [input];
+			props.onSubmit(inputs);
 			return;
 		}
 		const body = {
@@ -2344,12 +2383,83 @@ export function CreateEngineForm(props: {
 							: "下一步：目标 →"
 						: t("下一步：执行配置 →")
 			: startMode === "scheduled"
-				? t("保存计划")
-				: props.securityCheck
-					? "提交检查"
-					: team
-						? t("启动蜂群 →")
-						: t("启动工程 →");
+				? splitActive
+					? t("拆分并保存 {count} 个计划 →", { count: splitCount })
+					: t("保存计划")
+				: startMode === "manual"
+					? props.securityCheck
+						? t("保存检查")
+						: team
+							? splitActive
+								? t("拆分并保存 {count} 个蜂群 →", { count: splitCount })
+								: t("保存蜂群")
+							: splitActive
+								? t("拆分并保存 {count} 个工程 →", { count: splitCount })
+								: t("保存工程")
+					: props.securityCheck
+						? "提交检查"
+						: team
+							? splitActive
+								? t("拆分并启动 {count} 个蜂群 →", { count: splitCount })
+								: t("启动蜂群 →")
+							: splitActive
+								? t("拆分并启动 {count} 个工程 →", { count: splitCount })
+								: t("启动工程 →");
+
+	const splitButton = (
+		<Tooltip
+			placement="topRight"
+			title={
+				<div className="enginewiz-split-tip">
+					<strong>{t("按行拆分任务")}</strong>
+					<span>
+						{team
+							? t(
+									"按「一行一条」拆成多个独立蜂群：每行各创建一个蜂群，其余配置沿用当前表单；空行忽略，至少 2 行，名称自动编号为「原名 1、原名 2…」。",
+								)
+							: t(
+									"按「一行一条」拆成多个独立工程：每行各创建一个工程，其余配置沿用当前表单；空行忽略，至少 2 行，名称自动编号为「原名 1、原名 2…」。",
+								)}
+					</span>
+					<span className="enginewiz-split-tip__hint">
+						{splitActive
+							? t("已开启拆分，再次点击可取消。")
+							: splitCount >= 2
+								? team
+									? t("当前可拆为 {count} 个蜂群，点击开启。", { count: splitCount })
+									: t("当前可拆为 {count} 个工程，点击开启。", { count: splitCount })
+								: team
+									? t("当前不足 2 行任务，至少写 2 行才能拆分。")
+									: t("当前不足 2 行目标，至少写 2 行才能拆分。")}
+					</span>
+				</div>
+			}
+		>
+			<span className="enginewiz-split-trigger">
+				<Button
+					size="small"
+					type={splitActive ? "primary" : "default"}
+					icon={<SplitCellsOutlined />}
+					aria-pressed={splitActive}
+					disabled={splitCount < 2 || submitting}
+					onClick={() => {
+						setSplitMode((active) => !active);
+						setFormError(null);
+					}}
+				>
+					{t("拆分任务")}
+				</Button>
+			</span>
+		</Tooltip>
+	);
+
+	const splitStatus = splitActive ? (
+		<Text type="secondary" className="enginewiz-split-status">
+			{team
+				? t("已开启拆分：将创建 {count} 个独立蜂群", { count: splitCount })
+				: t("已开启拆分：将创建 {count} 个独立工程", { count: splitCount })}
+		</Text>
+	) : null;
 
 	const agentSettings = (
 		<div className="enginewiz-agent-entry">
@@ -2491,6 +2601,8 @@ export function CreateEngineForm(props: {
 										)}
 									/>
 									<div className="enginewiz-brief-actions">
+										{splitStatus}
+										{splitButton}
 										<Button
 											size="small"
 											loading={optimizing}
@@ -2644,6 +2756,12 @@ export function CreateEngineForm(props: {
 											t("10.0.0.1 这台是 Web 服务器\n10.0.0.2\nhttp://target.example.com 只测登录功能")
 										}
 									/>
+									{!props.securityCheck ? (
+										<div className="enginewiz-split-bar">
+											{splitStatus}
+											{splitButton}
+										</div>
+									) : null}
 									<EngineTargetFiles project={props.project} files={files} onChange={setFiles} />
 								</Form.Item>
 								<Text type="secondary">
@@ -2664,6 +2782,22 @@ export function CreateEngineForm(props: {
 
 						{step === settingsStep ? (
 							<>
+								{splitActive ? (
+									<Alert
+										type="info"
+										showIcon
+										className="ui-page__alert"
+										title={
+											team
+												? t("拆分任务已开启：将创建 {count} 个独立蜂群，并沿用本页配置。", {
+														count: splitCount,
+													})
+												: t("拆分任务已开启：将创建 {count} 个独立工程，并沿用本页配置。", {
+														count: splitCount,
+													})
+										}
+									/>
+								) : null}
 								{team ? (
 									<>
 										<div className="enginewiz-capabilities">
@@ -2731,12 +2865,13 @@ export function CreateEngineForm(props: {
 											block
 											value={startMode}
 											onChange={(value) => {
-												setStartMode(value as "now" | "scheduled");
+												setStartMode(value as "now" | "scheduled" | "manual");
 												setFormError(null);
 											}}
 											options={[
 												{ value: "now", label: t("立即启动") },
 												{ value: "scheduled", label: t("定时启动") },
+												{ value: "manual", label: t("手动启动") },
 											]}
 										/>
 										{startMode === "scheduled" ? (
@@ -2751,6 +2886,10 @@ export function CreateEngineForm(props: {
 													showTimezone={false}
 												/>
 											</div>
+										) : startMode === "manual" ? (
+											<Text type="secondary" className="enginewiz-hint">
+												{t("保存后不启动、不检查 Docker 环境；打开工程后点击「启动」再运行。")}
+											</Text>
 										) : (
 											<Text type="secondary" className="enginewiz-hint">
 												{t("保存后立即检查 Docker 环境并启动协调者。")}
@@ -2897,6 +3036,16 @@ export function CreateEngineForm(props: {
 										</Typography.Paragraph>
 									)}
 									<Space size={24} wrap>
+										{splitActive ? (
+											<Text type="secondary">
+												{t("拆分")}{" "}
+												<Text strong>
+													{team
+														? t("{count} 个蜂群", { count: splitCount })
+														: t("{count} 个工程", { count: splitCount })}
+												</Text>
+											</Text>
+										) : null}
 										{team ? (
 											<Text type="secondary">
 												{t("类型")} <Text strong>{t("蜂群")}</Text>
@@ -2935,7 +3084,9 @@ export function CreateEngineForm(props: {
 													? scheduleDraft.startAt
 														? scheduleDraft.startAt.replace("T", " ")
 														: t("待填写")
-													: t("立即")}
+													: startMode === "manual"
+														? t("手动")
+														: t("立即")}
 											</Text>
 										</Text>
 										{!props.securityCheck && (
@@ -3021,7 +3172,7 @@ export function CreateEngineForm(props: {
 								<div className="enginewiz-tiprow">
 									<Text strong>{t("不会提前启动")}</Text>
 									<Text type="secondary" className="enginewiz-tip">
-										{t("定时工程只保存计划，到点才检查 Docker 环境。")}
+										{t("定时工程只保存计划，到点才检查 Docker 环境；手动启动的工程保存后不启动，点「启动」再运行。")}
 									</Text>
 								</div>
 								<div className="enginewiz-tiprow">
@@ -3150,7 +3301,9 @@ export function CreateEngineForm(props: {
 	);
 }
 
-function DoctrineManager(props: {
+type DoctrineDialog = { mode: "create" } | { mode: "edit"; id: string } | { mode: "copy" };
+
+export function DoctrineManager(props: {
 	doctrines: SentinelDoctrineView[];
 	onClose(): void;
 	onSave(input: DoctrineInput): Promise<string | null>;
@@ -3167,7 +3320,7 @@ function DoctrineManager(props: {
 		localBoard: true,
 		hives: false,
 	});
-	const [creating, setCreating] = useState(false);
+	const [dialog, setDialog] = useState<DoctrineDialog | null>(null);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [query, setQuery] = useState("");
@@ -3175,12 +3328,67 @@ function DoctrineManager(props: {
 		`${doctrine.name}\n${doctrine.text}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
 	);
 	const createLabel = getLanguage() === "en" ? "Add command doctrine" : "新增指挥思路";
+	const editing = dialog?.mode === "edit";
+	const modalTitle =
+		dialog?.mode === "edit"
+			? t("编辑指挥思路")
+			: dialog?.mode === "copy"
+				? t("复制为自定义思路")
+				: createLabel;
+	const resetForm = () => {
+		setName("");
+		setText("");
+		setNameHint("");
+		setTargetsHint("");
+		setDefaultCapabilities({ droid: false, ios: false, credentials: false, localBoard: true, hives: false });
+	};
+	const openCreate = () => {
+		resetForm();
+		setError(null);
+		setDialog({ mode: "create" });
+	};
+	const openEdit = (doctrine: SentinelDoctrineView) => {
+		setName(doctrine.name);
+		setText(doctrine.text);
+		setNameHint(doctrine.nameHint ?? "");
+		setTargetsHint(doctrine.targetsHint ?? "");
+		setDefaultCapabilities({
+			droid: doctrine.defaultCapabilities?.droid === true,
+			ios: doctrine.defaultCapabilities?.ios === true,
+			credentials: doctrine.defaultCapabilities?.credentials === true,
+			localBoard: true,
+			hives: doctrine.defaultCapabilities?.hives === true,
+		});
+		setError(null);
+		setDialog({ mode: "edit", id: doctrine.id });
+	};
+	const openCopy = (doctrine: SentinelDoctrineView) => {
+		setName(getLanguage() === "en" ? `${doctrine.name} copy` : `${doctrine.name} 副本`);
+		setText(doctrine.text);
+		setNameHint(doctrine.nameHint ?? "");
+		setTargetsHint(doctrine.targetsHint ?? "");
+		setDefaultCapabilities({
+			droid: doctrine.defaultCapabilities?.droid === true,
+			ios: doctrine.defaultCapabilities?.ios === true,
+			credentials: doctrine.defaultCapabilities?.credentials === true,
+			localBoard: true,
+			hives: doctrine.defaultCapabilities?.hives === true,
+		});
+		setError(null);
+		setDialog({ mode: "copy" });
+	};
+	const closeDialog = () => {
+		if (saving) return;
+		setDialog(null);
+		setError(null);
+	};
 	const submit = async () => {
-		if (!name.trim() || !text.trim() || saving) return;
+		if (!dialog || !name.trim() || !text.trim() || saving) return;
 		setSaving(true);
 		setError(null);
 		try {
 			const message = await props.onSave({
+				...(dialog.mode === "edit" ? { id: dialog.id } : {}),
 				name: name.trim(),
 				text: text.trim(),
 				...(nameHint.trim() ? { nameHint: nameHint.trim() } : {}),
@@ -3191,12 +3399,8 @@ function DoctrineManager(props: {
 				setError(message);
 				return;
 			}
-			setCreating(false);
-			setName("");
-			setText("");
-			setNameHint("");
-			setTargetsHint("");
-			setDefaultCapabilities({ droid: false, ios: false, credentials: false, localBoard: true, hives: false });
+			setDialog(null);
+			resetForm();
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : String(cause));
 		} finally {
@@ -3215,14 +3419,7 @@ function DoctrineManager(props: {
 			extra={
 				<Space size={8} wrap>
 					<Button onClick={props.onClose}>{t("返回")}</Button>
-					<Button
-						type="primary"
-						icon={<PlusOutlined />}
-						onClick={() => {
-							setError(null);
-							setCreating(true);
-						}}
-					>
+					<Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
 						{createLabel}
 					</Button>
 				</Space>
@@ -3266,19 +3463,37 @@ function DoctrineManager(props: {
 										</Text>
 									</div>
 								),
-								extra: doctrine.builtin ? null : (
-									<Popconfirm
-										title={t("删除思路")}
-										description={t("删除思路「{name}」？", { name: doctrine.name })}
-										okText={t("删除")}
-										okButtonProps={{ danger: true }}
-										cancelText={t("取消")}
-										onConfirm={() => props.onDelete(doctrine.id)}
-									>
-										<Button size="small" type="text" danger onClick={(event) => event.stopPropagation()}>
-											{t("删除")}
-										</Button>
-									</Popconfirm>
+								extra: (
+									<Space size={4} onClick={(event) => event.stopPropagation()}>
+										{doctrine.builtin ? (
+											<Button size="small" type="text" onClick={() => openCopy(doctrine)}>
+												{t("复制为自定义思路")}
+											</Button>
+										) : (
+											<>
+												<Button size="small" type="text" onClick={() => openEdit(doctrine)}>
+													{t("编辑")}
+												</Button>
+												<Popconfirm
+													title={t("删除思路")}
+													description={t("删除思路「{name}」？", { name: doctrine.name })}
+													okText={t("删除")}
+													okButtonProps={{ danger: true }}
+													cancelText={t("取消")}
+													onConfirm={() => props.onDelete(doctrine.id)}
+												>
+													<Button
+														size="small"
+														type="text"
+														danger
+														onClick={(event) => event.stopPropagation()}
+													>
+														{t("删除")}
+													</Button>
+												</Popconfirm>
+											</>
+										)}
+									</Space>
 								),
 								children: <pre className="doctrine-manager__text">{doctrine.text}</pre>,
 							}))}
@@ -3287,8 +3502,8 @@ function DoctrineManager(props: {
 				</section>
 			</div>
 			<Modal
-				open={creating}
-				title={createLabel}
+				open={dialog !== null}
+				title={modalTitle}
 				width={720}
 				okText={t("保存")}
 				cancelText={t("取消")}
@@ -3298,9 +3513,19 @@ function DoctrineManager(props: {
 				closable={!saving}
 				mask={{ closable: !saving }}
 				keyboard={!saving}
-				onCancel={() => setCreating(false)}
+				onCancel={closeDialog}
 				onOk={() => void submit()}
 			>
+				{editing ? (
+					<Alert
+						type="info"
+						showIcon
+						className="ui-page__alert"
+						title={t(
+							"保存后立即生效：之后新建的工程会使用新内容；已有工程在暂停后继续、恢复、重新启动或定时到点启动时会读取修改后的思路（重建协调者），当前正在运行的协调者不会热更新。思路 ID 不变，已有工程对它的引用保留。",
+						)}
+					/>
+				) : null}
 				{error ? <Alert type="error" showIcon title={error} className="ui-page__alert" /> : null}
 				<Form layout="vertical" requiredMark={false} disabled={saving} onFinish={() => void submit()}>
 					<Form.Item label={t("思路名称")} required>

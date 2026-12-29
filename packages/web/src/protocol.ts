@@ -3337,6 +3337,8 @@ export type SentinelClientMessage =
 	| { type: "droid_set_listen"; host: string; port: number }
 	/** The iOS device page: same listener controls, same token list. */
 	| { type: "ios_set_listen"; host: string; port: number }
+	/** Set the console-wide Frida port shared by Android and iOS (default 27042). */
+	| { type: "set_frida_port"; port: number }
 	| { type: "ios_state" }
 	| { type: "ios_token_create"; label: string }
 	| { type: "ios_token_delete"; id: string }
@@ -3694,6 +3696,8 @@ export type SentinelServerMessage =
 			listenConfig: { host: string; port: number } | null;
 			/** Non-internal IPv4 addresses of the server, for the listen picker. */
 			lanIps: string[];
+			/** Console-wide frida-server port, shared by Android and iOS tools; default 27042. */
+			fridaPort: number;
 	  }
 	| {
 			type: "ios_state";
@@ -3706,6 +3710,8 @@ export type SentinelServerMessage =
 			lanIps: string[];
 			/** SHA-256 of the console's leaf certificate, for wss pinning. */
 			certPin: string | null;
+			/** Console-wide frida-server port, shared by Android and iOS tools; default 27042. */
+			fridaPort: number;
 	  }
 	| { type: "supervisor_state"; supervisor: SentinelSupervisorView | null }
 	| {
@@ -4356,4 +4362,10 @@ export interface SentinelEngineCreateInput {
 	capabilities?: Partial<SentinelEngineCapabilities>;
 	/** When set, the engine is saved as scheduled instead of starting immediately. */
 	schedule?: SentinelEngineScheduleInput;
+	/**
+	 * When true, the engine is saved without checking the environment or starting
+	 * the coordinator; the operator starts it later with `engine_resume`. Cannot be
+	 * combined with `schedule`.
+	 */
+	manualStart?: boolean;
 }

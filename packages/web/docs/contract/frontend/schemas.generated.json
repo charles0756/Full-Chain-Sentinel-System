@@ -5991,6 +5991,10 @@
 				"limits": {
 					"$ref": "#/$defs/SentinelEngineLimits"
 				},
+				"manualStart": {
+					"type": "boolean",
+					"description": "When true, the engine is saved without checking the environment or starting the coordinator; the operator starts it later with `engine_resume`. Cannot be combined with `schedule`."
+				},
 				"name": {
 					"type": "string"
 				},
@@ -11030,6 +11034,10 @@
 				},
 				"limits": {
 					"$ref": "#/$defs/SentinelEngineLimits"
+				},
+				"manualStart": {
+					"type": "boolean",
+					"description": "When true, the engine is saved without checking the environment or starting the coordinator; the operator starts it later with `engine_resume`. Cannot be combined with `schedule`."
 				},
 				"name": {
 					"type": "string"
@@ -23341,6 +23349,21 @@
 				"executorId"
 			]
 		},
+		"Ws.client.set_frida_port": {
+			"type": "object",
+			"properties": {
+				"type": {
+					"const": "set_frida_port"
+				},
+				"port": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"type",
+				"port"
+			]
+		},
 		"Ws.client.set_global_mode": {
 			"type": "object",
 			"properties": {
@@ -25149,6 +25172,10 @@
 					"type": "boolean",
 					"description": "The viewed conversation's switch; device and token lists are global."
 				},
+				"fridaPort": {
+					"type": "number",
+					"description": "Console-wide frida-server port, shared by Android and iOS tools; default 27042."
+				},
 				"lanIps": {
 					"type": "array",
 					"description": "Non-internal IPv4 addresses of the server, for the listen picker.",
@@ -25208,7 +25235,8 @@
 				"tokens",
 				"listen",
 				"listenConfig",
-				"lanIps"
+				"lanIps",
+				"fridaPort"
 			]
 		},
 		"Ws.server.engine_board": {
@@ -25833,6 +25861,10 @@
 					"type": "boolean",
 					"description": "The viewed conversation's switch; device and token lists are global."
 				},
+				"fridaPort": {
+					"type": "number",
+					"description": "Console-wide frida-server port, shared by Android and iOS tools; default 27042."
+				},
 				"lanIps": {
 					"type": "array",
 					"items": {
@@ -25890,7 +25922,8 @@
 				"listen",
 				"listenConfig",
 				"lanIps",
-				"certPin"
+				"certPin",
+				"fridaPort"
 			]
 		},
 		"Ws.server.judge_test_result": {
@@ -28335,6 +28368,9 @@
 		"Ws.client.set_executor_proxy": {
 			"$ref": "#/$defs/Ws.client.set_executor_proxy"
 		},
+		"Ws.client.set_frida_port": {
+			"$ref": "#/$defs/Ws.client.set_frida_port"
+		},
 		"Ws.client.set_global_mode": {
 			"$ref": "#/$defs/Ws.client.set_global_mode"
 		},
@@ -28943,7 +28979,7 @@
 		}
 	},
 	"typesSource": {
-		"hash": "9ff7ec9ba3348a5bf027ecc9ca6daf19c2fd4bf2d27e7d8bf784e5727d43bfc2",
+		"hash": "a5d44ad52e4100464b70395067e9b8de39a4f01805c042b53fedc3c8eb311723",
 		"files": [
 			"packages/agent/src/agent-loop.ts",
 			"packages/agent/src/agent.ts",
@@ -29541,6 +29577,7 @@
 			"packages/web/src/engine.ts",
 			"packages/web/src/executors.ts",
 			"packages/web/src/files.ts",
+			"packages/web/src/frida-config.ts",
 			"packages/web/src/frida-scripts-ios.ts",
 			"packages/web/src/frida-scripts.ts",
 			"packages/web/src/frida-tool.ts",

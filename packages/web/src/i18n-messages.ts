@@ -1266,6 +1266,8 @@ export const EN_MESSAGES: Record<string, string> = {
 		"Enable after saving (when off, the configuration is saved but no connection is made)",
 	"保存后显示估算 token；过大时列表会标黄/标红":
 		"The estimated token count appears after saving; oversized entries are highlighted yellow/red in the list",
+	"保存后不启动、不检查 Docker 环境；打开工程后点击「启动」再运行。":
+		"Saved without starting or checking the Docker environment; open the engagement and click Start to run it.",
 	"保存后立即检查 Docker 环境并启动协调者。":
 		"After saving, the Docker environment is checked and the coordinator starts.",
 	保存后立即生效: "Takes effect immediately after saving",
@@ -1277,7 +1279,10 @@ export const EN_MESSAGES: Record<string, string> = {
 	"保存时会自动验证一次；每行「设置」抽屉里也可以点「测试连接」单独验证（验证结果会立即生效，并按需重建活动会话）。上限按「每个会话、三家合计」计算，子代理共用同一个额度；修改上限同样会重建会话，请先中止正在运行的会话。":
 		"Saving verifies once automatically; the per-row Settings drawer also has Test connection for a one-off verification (the result takes effect immediately and rebuilds the active session as needed). The limit is shared by all three platforms per session and by subagents; changing it also rebuilds the session, so stop a running session first.",
 	保存监督设置: "Save supervision settings",
+	保存检查: "Save check",
+	保存工程: "Save engagement",
 	保存计划: "Save schedule",
+	保存蜂群: "Save swarm",
 	保存设置: "Save settings",
 	信息: "Info",
 	修复建议: "Remediation",
@@ -2047,8 +2052,8 @@ export const EN_MESSAGES: Record<string, string> = {
 	定时启动: "Scheduled start",
 	"定时启动失败：{error}": "Scheduled start failed: {error}",
 	"定时启动或恢复失败，计划已停用": "Scheduled start or resume failed; schedule disabled",
-	"定时工程只保存计划，到点才检查 Docker 环境。":
-		"A scheduled engagement only saves the schedule; the Docker environment is checked at the start time.",
+	"定时工程只保存计划，到点才检查 Docker 环境；手动启动的工程保存后不启动，点「启动」再运行。":
+		"A scheduled engagement only saves the schedule and checks the Docker environment at the start time; a manual-start engagement is saved without starting and runs after you click Start.",
 	"定时恢复失败：{error}": "Scheduled resume failed: {error}",
 	"定时暂停，将在计划时间自动恢复": "Paused by the schedule; it will resume automatically at the planned time",
 	定时计划: "Schedule",
@@ -2205,6 +2210,7 @@ export const EN_MESSAGES: Record<string, string> = {
 	已中止: "Aborted",
 	"已保存 {time}": "Saved {time}",
 	"已保存，留空不改": "Saved; leave blank to keep",
+	"已保存，等待手动启动": "Saved; waiting for manual start",
 	"已保存，留空保持不变": "Saved; leave blank to keep it",
 	"已保存，留空表示不修改": "Already saved; leave blank to keep it",
 	"已保存，重建容器后生效": "Saved; takes effect after rebuilding the container",
@@ -2350,6 +2356,7 @@ export const EN_MESSAGES: Record<string, string> = {
 	"当前：{target}": "Current: {target}",
 	"影响指标已按实际能力下调（{axes}）": "Impact metrics lowered to actual capability ({axes})",
 	待办: "To do",
+	待启动: "Waiting to start",
 	待填写: "Not set",
 	"待审批 {count}": "{count} pending approvals",
 	待确认: "Pending",
@@ -2390,7 +2397,9 @@ export const EN_MESSAGES: Record<string, string> = {
 	或进入已有项目: "Or open an existing Project",
 	"所有命令都在项目容器内以 root 执行，bash 命令在审批模式下逐条确认。工具输出与文件面板内容来自容器，请仅在已授权的目标上使用。":
 		"All commands run as root inside the project container, and bash commands are confirmed one by one in Approval mode. Tool output and file panel content come from the container; use them only against authorized targets.",
+	手动: "Manual",
 	手动优先: "Manual wins",
+	手动启动: "Manual start",
 	手动暂停: "manually paused",
 	"手动暂停、继续或终止会停用后续计划，避免互相抢状态。":
 		"Manual pause, resume, or terminate disables the remaining schedule so the two never fight over state.",
@@ -2454,6 +2463,10 @@ export const EN_MESSAGES: Record<string, string> = {
 	"协调者还没有动作。": "The coordinator has not acted yet.",
 	指挥已就绪: "Command ready",
 	指挥思路: "Command doctrine",
+	编辑指挥思路: "Edit command doctrine",
+	复制为自定义思路: "Copy as custom doctrine",
+	"保存后立即生效：之后新建的工程会使用新内容；已有工程在暂停后继续、恢复、重新启动或定时到点启动时会读取修改后的思路（重建协调者），当前正在运行的协调者不会热更新。思路 ID 不变，已有工程对它的引用保留。":
+		"Takes effect immediately: new engagements use the new text, and existing engagements read it after a pause/resume, restart, or scheduled start (the coordinator is re-created). A coordinator that is already running is not hot-updated. The doctrine ID is unchanged, so existing engagements keep their reference.",
 	"按 CVSS 3.1 指标重新计算等级与分数。这条如果已被手动改过等级（或状态），也会一并覆盖，时间线里会记录":
 		"Recompute severity and score from the CVSS 3.1 metrics. Any manual severity (or status) change on this record is overwritten too; the timeline keeps a record",
 	"按字符粗略估算，用于发现过大的预设": "Rough estimate from character count, for spotting oversized presets",
@@ -2642,6 +2655,31 @@ export const EN_MESSAGES: Record<string, string> = {
 	"启动蜂群 →": "Start swarm →",
 	查看最终结论: "View final conclusion",
 	一键优化: "Optimize",
+	拆分: "Split",
+	拆分任务: "Split tasks",
+	按行拆分任务: "Split tasks by line",
+	"按「一行一条」拆成多个独立蜂群：每行各创建一个蜂群，其余配置沿用当前表单；空行忽略，至少 2 行，名称自动编号为「原名 1、原名 2…」。":
+		"Splits the input into independent swarms, one per line: each line creates a swarm, and every other setting is copied from this form. Blank lines are ignored, at least 2 lines are required, and names are numbered 'name 1, name 2…'.",
+	"按「一行一条」拆成多个独立工程：每行各创建一个工程，其余配置沿用当前表单；空行忽略，至少 2 行，名称自动编号为「原名 1、原名 2…」。":
+		"Splits the input into independent engagements, one per line: each line creates an engagement, and every other setting is copied from this form. Blank lines are ignored, at least 2 lines are required, and names are numbered 'name 1, name 2…'.",
+	"已开启拆分，再次点击可取消。": "Split mode is on; click again to cancel.",
+	"当前可拆为 {count} 个蜂群，点击开启。": "Current input splits into {count} swarms; click to enable.",
+	"当前可拆为 {count} 个工程，点击开启。": "Current input splits into {count} engagements; click to enable.",
+	"当前不足 2 行任务，至少写 2 行才能拆分。": "At least 2 lines of tasks are required to split.",
+	"当前不足 2 行目标，至少写 2 行才能拆分。": "At least 2 lines of targets are required to split.",
+	"已开启拆分：将创建 {count} 个独立蜂群": "Split mode on: {count} independent swarms will be created",
+	"已开启拆分：将创建 {count} 个独立工程": "Split mode on: {count} independent engagements will be created",
+	"拆分任务已开启：将创建 {count} 个独立蜂群，并沿用本页配置。":
+		"Split mode is on: {count} independent swarms will be created with this page's settings.",
+	"拆分任务已开启：将创建 {count} 个独立工程，并沿用本页配置。":
+		"Split mode is on: {count} independent engagements will be created with this page's settings.",
+	"拆分并保存 {count} 个蜂群 →": "Split & save {count} swarms →",
+	"拆分并保存 {count} 个工程 →": "Split & save {count} engagements →",
+	"拆分并保存 {count} 个计划 →": "Split & save {count} schedules →",
+	"拆分并启动 {count} 个蜂群 →": "Split & start {count} swarms →",
+	"拆分并启动 {count} 个工程 →": "Split & start {count} engagements →",
+	"{count} 个蜂群": "{count} swarms",
+	"{count} 个工程": "{count} engagements",
 	"优化中…": "Optimizing…",
 	优化结果预览: "Optimized brief preview",
 	原始任务说明: "Original task brief",
@@ -3168,6 +3206,10 @@ export const EN_MESSAGES: Record<string, string> = {
 	监听地址不能为空: "The listen address cannot be empty",
 	监听失败: "Failed to listen",
 	"监听失败：{error}": "Listen failed: {error}",
+	"Frida 端口": "Frida port",
+	保存端口: "Save port",
+	"安卓与 iOS 共用，默认 27042。droid_frida_setup / ios_frida_setup 会以 -l 127.0.0.1:<端口> 启动 frida-server，内置反调试脚本也按该端口注入。":
+		"Shared by Android and iOS; defaults to 27042. droid_frida_setup / ios_frida_setup start frida-server with -l 127.0.0.1:<port>, and the built-in anti-debugging scripts use the same port.",
 	监督: "Supervision",
 	"监督 episode 数据损坏": "Supervision episode data is corrupted",
 	"监督 · 调用输出": "Supervision · call output",
@@ -4644,6 +4686,8 @@ export const EN_MESSAGES: Record<string, string> = {
 	凭据中心: "Credential vault",
 	工程能力开关格式错误: "Invalid engineering capability switch",
 	验证者开关格式错误: "Invalid verifier switch",
+	手动启动开关格式错误: "Invalid manual-start switch",
+	不能同时设置定时计划和手动启动: "A schedule and manual start cannot be set together",
 	启用独立验证者: "Enable independent verifier",
 	已关闭独立验证者: "Independent verifier off",
 	"开启后协调者会添加独立验证者并复核执行者成果；关闭后只添加执行者，分工默认免复核。":
